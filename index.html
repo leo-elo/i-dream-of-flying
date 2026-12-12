@@ -1591,17 +1591,17 @@
 
   // Shields: riding a UFO into another UFO adds one, a squiggly yellow ring
   // round the ship; an asteroid or comet takes one off (and can't be ridden
-  // while one is up). At BULLET they close round the ship in five layers shaped like a saucer, turning with it,
+  // while one is up). At BULLET (three) they close round the ship in layers shaped like a saucer, glowing blue, turning with it,
   // and nothing but a planet or moon can touch it. Black holes and wormholes undo them all.
   const fieldEl = document.getElementById('field');
   const pointerEl = document.getElementById('pointer');
   const bubbleEl = document.getElementById('bubble');
-  const BULLET = 5;
+  const BULLET = 3;                         // (three UFO contacts: the super force field, and no more than that)
   const EARTH_BALL = 0.49;                 // (the Earth emoji's radius, measured, as a share of its size)
   let wasGlobeBubble = false;
   let shields = 0;
   function setShields(n) {
-    shields = Math.max(0, n);
+    shields = Math.min(BULLET, Math.max(0, n));
     fieldEl.style.display = shields ? 'block' : 'none';
   }
   // R: its size round (cx, cy) in px, relative to the hero's box; ang: the way it goes; turn: the hero's tilt
@@ -1633,7 +1633,7 @@
       S = R * (1 + 0.16 * (shields - 1)) + amp + sw;
     } else {
       // close round the ship, following its outline (R here is the ship's
-      // size), one layer a shield (five at BULLET), with a bulge that hugs
+      // size), one layer a shield (three at BULLET), with a bulge that hugs
       // the rider, wherever the ship's turn puts it
       const ra = -(ang - turn) * Math.PI / 180;
       const hx = hug ? hug.x * Math.cos(ra) - hug.y * Math.sin(ra) : 0, hy = hug ? hug.x * Math.sin(ra) + hug.y * Math.cos(ra) : 0;
@@ -1653,7 +1653,7 @@
     fieldEl.style.top = `calc(50% + ${cy.toFixed(1)}px)`;
     fieldEl.style.margin = `${-S}px 0 0 ${-S}px`;
     fieldEl.innerHTML = `<svg width="${2 * S}" height="${2 * S}" viewBox="${-S} ${-S} ${2 * S} ${2 * S}">` +
-      `<g transform="rotate(${saucer ? rot : 0})" fill="none" stroke="#ffd83a" stroke-width="${sw.toFixed(1)}">${paths}</g></svg>`;
+      `<g transform="rotate(${saucer ? rot : 0})" fill="none" stroke="${globe || shields >= BULLET ? '#3aa0ff' : '#ffd83a'}" stroke-width="${sw.toFixed(1)}">${paths}</g></svg>`;
   }
 
   // Coming apart: the thing breaks into wedges that fly off, turning, and fade
@@ -5417,7 +5417,7 @@
           continue;
         }
       }
-      // a full force field (five): what it touches comes apart
+      // a full force field (three): what it touches comes apart
       if (shields >= BULLET && c.kind === 'flier' && !c.apart && !(c.ignoreUntil > now) &&
           mode !== 'hole' && mode !== 'dig' && mode !== 'landing' && mode !== 'planet' &&
           !(c.el.textContent === '🛸' && ufoVisibility(c, now) < 0.5)) {
