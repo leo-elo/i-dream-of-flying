@@ -4357,7 +4357,7 @@
     const pick = (box, v, label) => { const b = document.createElement('button'); b.dataset.v = v; b.textContent = label; box.append(b); };
     for (const d of SOLAR) pick(document.getElementById('pickPlaces'), d.name, d.name);
     const regions = document.getElementById('pickRegions');
-    for (const [k, label] of AUTO_REGIONS) pick(regions, 'region:' + k, label);
+    // (only Beyond is offered; the other regions are no longer picks)
     pick(regions, 'beyond', 'Beyond');                 // (into the first black hole or wormhole, and on, every time)
   }
   // the window: pauses the game; the one it's on is marked
