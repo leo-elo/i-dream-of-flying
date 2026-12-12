@@ -393,8 +393,8 @@
     position: absolute;
     right: 10px;              /* the top right edge */
     top: 8px;
-    max-width: calc(100% - 70px); box-sizing: border-box;   /* (the whole name: it wraps rather than being cut off) */
-    white-space: normal; overflow-wrap: anywhere; text-align: center; line-height: 1.2;
+    max-width: calc(100% - 70px); box-sizing: border-box;   /* (the whole name, on one line: the script shrinks the type to fit) */
+    white-space: nowrap; overflow: hidden; text-align: center;
     z-index: 16;
     display: none;
     padding: 2px 10px;
@@ -3857,7 +3857,7 @@
           nextHole = now + 10000 + Math.random() * 15000;
         } else if (d < TRAP_R) {
           setShields(0);
-          if (mount && !mount.globe) dismount(now);         // (on the Earth, the hero stays on it: they fall in together)
+          if (mount && mount.src && !mount.globe) dismount(now);   // (a planet or comet stays out here; a ship or asteroid, like the Earth, falls in with the hero)
           const ex = camX - hole.wx, ey = heroY - hole.wy;
           hole.t = 0;
           hole.r0 = Math.hypot(ex, ey);
@@ -5163,6 +5163,7 @@
         iris = 0;
         tunnelEl.classList.remove('on');
         tunnelEl.classList.remove('earth');
+        if (mount && !mount.globe) { landedShip = null; mount = mountEl = null; faceEl.style.fontSize = ''; faceEl.style.transform = ''; }   // (the ship went in with the hero)
         // black hole or wormhole: to the Earth's core (at the end of part
         // IV, onto the Earth itself, for part V)
         // (and at the end of part V, after the Earth's going, the game
@@ -5648,7 +5649,7 @@
     if (mount) {
       const ms = mount.src ? mount.src.size : mount.wsize * K;
       let f, turn = 0;
-      if (mode === 'ride') {
+      if (mode === 'ride' || (mode === 'hole' && !mount.globe)) {      // (falling into a hole, its ride goes with it)
         f = 0.4;
         mount.ox = 0;
         mount.oy = HERO * K * f * 0.45 + ms * 0.2;
@@ -5846,6 +5847,9 @@
     else if (here && here !== hudEl.textContent && performance.now() - hudSince > 250) {
       hudEl.textContent = here;
       hudEl.style.display = 'block';
+      hudEl.style.fontSize = '';
+      if (hudEl.scrollWidth > hudEl.clientWidth + 1)       // too long for one line: smaller type, still whole
+        hudEl.style.fontSize = Math.max(9, 16 * (hudEl.clientWidth - 2) / hudEl.scrollWidth) + 'px';
       hudEl.classList.remove('on');
       void hudEl.offsetWidth;                              // (start the fade over)
       hudEl.classList.add('on');
