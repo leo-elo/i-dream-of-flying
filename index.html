@@ -4899,6 +4899,21 @@
     }
   }
 
+  // (a small banner for any error, so a phone's problems can be seen and reported)
+  let errBox = null;
+  function showError(err) {
+    if (!errBox) {
+      errBox = document.createElement('div');
+      errBox.style.cssText = 'position:fixed;left:6px;right:6px;top:6px;z-index:9999;background:#b00020;color:#fff;font:11px/1.3 ui-monospace,Menlo,monospace;padding:6px 8px;border-radius:8px;white-space:pre-wrap;word-break:break-all;max-height:30vh;overflow:auto';
+      errBox.addEventListener('click', () => { errBox.style.display = 'none'; });
+      document.body.append(errBox);
+    }
+    const st = String((err && err.stack) || err).split('\n').slice(0, 4).join('\n');
+    errBox.textContent = 'Error: ' + ((err && err.message) || err) + '\n' + st + '\n(tap to hide)';
+    errBox.style.display = 'block';
+  }
+  window.addEventListener('error', e => showError(e.error || e.message));
+  window.addEventListener('unhandledrejection', e => showError(e.reason));
   let last = performance.now();
   let prevAction = false, lastIx = 0, lastIy = 0;
   let dither = Math.random(), ditherAt = 0;   // varies how full space is, every few seconds
@@ -4926,7 +4941,7 @@
         const { w, h } = panelSize();
         drawSky(w, h, now);
         updateFx(dt);
-      } catch (err) { console.error(err); }
+      } catch (err) { console.error(err); showError(err); }
     }
     requestAnimationFrame(frame);
   }
@@ -5511,6 +5526,8 @@
               mount.sweep = 0;
               recenter(dx, dy);
               mount.ox = mount.oy = 0;
+              mount.t = QUICK_LAND;           // (and no animation: down on the rock at once)
+              mode = 'planet';
             }
             continue;
           } else if (RIDES.has(e)) {
@@ -5642,6 +5659,7 @@
           : landedShip ? 0.3 : 0.5;
         const f0 = mount.quick || !landedShip ? 1 : 0.4;         // (on board, as it was flying)
         f = f0 - (f0 - fEnd) * ease;
+        mount.fRaw = f;
         if (mount.quick) f = Math.max(f, 5 / (HERO * K));      // (never a speck under 5px: phones' browsers can choke on tiny emoji)
         // a curve in to the very center, slowing to a stop, upright all the
         // way — except on Earth, where the hero stands on the ball itself
@@ -5676,7 +5694,7 @@
         const ax = faceEl.offsetLeft + faceEl.offsetWidth / 2 - bw, ay = faceEl.offsetTop + faceEl.offsetHeight / 2 - bh;
         // how far down (the ship gets smaller with the hero)
         const pl = mode === 'planet' ? 1 : Math.min(1, mount.t / (mount.quick ? QUICK_LAND : LAND_TIME)), le = pl * pl * (3 - 2 * pl);
-        const fs = HERO * K * f, ss = landedShip.wsize * K * f / 0.4;
+        const fs = HERO * K * f, ss = landedShip.wsize * K * (mount.fRaw ?? f) / 0.4;
         // the hero stays on board, landed or not
         const ox = 0, oy = fs * 0.45 + ss * 0.2;
         const a = turn * Math.PI / 180, c = Math.cos(a), s2 = Math.sin(a);
