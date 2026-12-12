@@ -4950,6 +4950,8 @@
     // hero is there, the system keeps Earth right where it is)
     // Time dilation: past a high speed the hero's time slows, so the rest of
     // the solar system's runs faster (up to about 4 times, at the top speed)
+    // (landing or landed with nothing to land on: float free, rather than stall on the error)
+    if (!mount && (mode === 'planet' || mode === 'landing')) { console.warn('no mount in mode ' + mode); startFloat(); }
     dilation = timeDilation(dt);
     solT += dt * dilation;
     if (earth) { moveSystem(dt * dilation); if (!leftEarth) anchorEarth(); }
