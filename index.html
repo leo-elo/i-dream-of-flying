@@ -5633,6 +5633,7 @@
           : landedShip ? 0.3 : 0.5;
         const f0 = mount.quick || !landedShip ? 1 : 0.4;         // (on board, as it was flying)
         f = f0 - (f0 - fEnd) * ease;
+        if (mount.quick) f = Math.max(f, 5 / (HERO * K));      // (never a speck under 5px: phones' browsers can choke on tiny emoji)
         // a curve in to the very center, slowing to a stop, upright all the
         // way — except on Earth, where the hero stands on the ball itself
         const center = !mount.home;
