@@ -26,7 +26,7 @@
     background-size: 12px 12px;
     font-family: ui-monospace, Menlo, Consolas, "Courier New", monospace;
   }
-  /* Comics panel with rounded corners, inside a white cloud border with a
+  /* Comics panel with rounded corners, inside a yellow cloud border with a
      black outline (the cloud is an SVG drawn by the script to fit) */
   #frame {
     position: relative;
@@ -1062,7 +1062,7 @@
       touchBox.style.left = touchBox.style.width = '';
     }
   }
-  // The cloud border: overlapping white puffs of slightly different sizes all
+  // The cloud border: overlapping yellow puffs of slightly different sizes all
   // around the panel, outlined in black. Redrawn whenever the frame resizes.
   const cloudSvg = document.getElementById('cloudframe');
   function puffSize(i) {                     // steady pseudo-random 0..1 per puff
@@ -1100,8 +1100,8 @@
     svg.innerHTML =
       circles(sw, '#000') +                                   // the outline
       `<rect x="${x0 + M - sw}" y="${y0 + M - sw}" width="${x1 - x0 + 2 * sw}" height="${y1 - y0 + 2 * sw}" fill="#000"/>` +
-      circles(0, '#fff') +                                    // the white puffs
-      `<rect x="${x0 + M}" y="${y0 + M}" width="${x1 - x0}" height="${y1 - y0}" fill="#fff"/>`;
+      circles(0, '#ffd93b') +                                 // the yellow puffs
+      `<rect x="${x0 + M}" y="${y0 + M}" width="${x1 - x0}" height="${y1 - y0}" fill="#ffd93b"/>`;
   }
   if (window.ResizeObserver) new ResizeObserver(() => drawCloudFrame()).observe(frameEl);
   else window.addEventListener('resize', () => drawCloudFrame());
