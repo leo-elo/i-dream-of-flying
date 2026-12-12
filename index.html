@@ -201,10 +201,19 @@
   #mapTog { display: none; align-items: center; gap: 6px; flex-wrap: nowrap; }
   #mapTog.on { display: flex; }
   /* what the map shows: little squares, after "View:" */
-  #viewRow { display: flex; flex-wrap: nowrap; white-space: nowrap; align-items: center; gap: 6px; padding: 3px 6px; background: #fff; color: #000; border: 2px solid #000; border-radius: 10px;
-    font: bold 13px ui-monospace, Menlo, Consolas, "Courier New", monospace; }
-  #viewSq { display: flex; flex-wrap: nowrap; gap: 4px; }
-  @media (max-width: 420px) { #viewRow { gap: 4px; padding: 3px 4px; font-size: 12px; } #viewSq { gap: 3px; } #mapTog button { width: 26px; height: 26px; } #mapTog #zoomBtn { width: 32px; height: 32px; } }
+  #viewBar { position: relative; }
+  #mapTog #viewBtn { width: 34px; height: 34px; font-size: 17px; background: #fff; border-radius: 10px; }
+  #mapTog #viewBtn.on { background: #ffd400; }
+  #viewPop {
+    position: absolute; right: 0; bottom: calc(100% + 8px); display: none; flex-direction: column; gap: 4px;
+    padding: 6px; background: #fff; border: 3px solid #000; border-radius: 12px;
+  }
+  #viewPop.on { display: flex; }
+  #mapTog #viewPop button {
+    width: auto; height: 32px; padding: 0 10px 0 6px; display: flex; align-items: center; gap: 8px; white-space: nowrap; text-align: left;
+    font: bold 14px ui-monospace, Menlo, Consolas, "Courier New", monospace;
+  }
+  #viewPop .vi { font-size: 17px; font-family: "Apple Color Emoji", "Segoe UI Emoji", "Noto Color Emoji", sans-serif; }
   #mapTog button {
     width: 28px; height: 28px; padding: 0; text-align: center; background: #ffd400; color: #000; border: 2px solid #000; border-radius: 6px;
     font-size: 15px; line-height: 1; font-family: "Apple Color Emoji", "Segoe UI Emoji", "Noto Color Emoji", sans-serif; cursor: pointer; touch-action: manipulation;
@@ -794,16 +803,17 @@
       <button id="mapBtn" aria-label="Map of the solar system" title="Map (M)">🗺️</button>
       <button id="autoBtn" aria-label="Autopilot" title="Autopilot">🤖</button>
       <div id="mapTog">
-      <div id="zoomBar"><button id="zoomBtn" aria-label="Zoom" title="Zoom">🔭</button>
+      <div id="zoomBar"><button id="zoomBtn" aria-label="Zoom" title="Zoom">🔍</button>
         <div id="zoomPop"><output id="zoomOut">1×</output><input id="zoomSlider" type="range" min="0" max="100" step="1" value="0" aria-label="Map zoom"></div></div>
-      <div id="viewRow">View:<div id="viewSq">
-        <button data-show="planets" aria-label="Planets" title="Planets" aria-pressed="true">🪐</button>
-        <button data-show="moons" aria-label="Moons" title="Moons" aria-pressed="true">🌕</button>
-        <button data-show="asteroids" aria-label="Asteroids" title="Asteroids" aria-pressed="true">🪨</button>
-        <button data-show="comets" aria-label="Comets" title="Comets" aria-pressed="true">☄️</button>
-        <button data-show="regions" aria-label="Regions" title="Regions" aria-pressed="true">⭕</button>
-        <button data-show="orbits" aria-label="Orbits" title="Orbits" aria-pressed="true">🌀</button>
-      </div></div>
+      <div id="viewBar"><button id="viewBtn" aria-label="Map views" title="Map views">🔭</button>
+        <div id="viewPop">
+          <button data-show="planets" aria-pressed="true"><span class="vi">🪐</span>Planets</button>
+          <button data-show="moons" aria-pressed="true"><span class="vi">🌕</span>Moons</button>
+          <button data-show="asteroids" aria-pressed="true"><span class="vi">🪨</span>Asteroids</button>
+          <button data-show="comets" aria-pressed="true"><span class="vi">☄️</span>Comets</button>
+          <button data-show="regions" aria-pressed="true"><span class="vi">⭕</span>Regions</button>
+          <button data-show="orbits" aria-pressed="true"><span class="vi">🌀</span>Orbits</button>
+        </div></div>
       </div>
     </div>
     <div id="timer"></div>
@@ -1020,7 +1030,7 @@
   // Left mouse button (or a tap on the panel) = action
   const pointerActions = new Set();
   window.addEventListener('pointerdown', e => {
-    if (e.target.closest && e.target.closest('#touch, #fullBtn, #helpBtn, #about, #ctrlBtn, #controls, #mapBtn, #autoBtn, #autoPick, #zoomBar, #mapTog')) return;
+    if (e.target.closest && e.target.closest('#touch, #fullBtn, #helpBtn, #about, #ctrlBtn, #controls, #mapBtn, #autoBtn, #autoPick, #zoomBar, #viewBar, #mapTog')) return;
     if (e.pointerType === 'mouse' && e.button !== 0) return;
     pointerActions.add(e.pointerId);
     mouseAction = true;
@@ -4274,7 +4284,7 @@
     mapBtn.classList.toggle('on', mapOpen);
     hudEl.style.visibility = mapOpen ? 'hidden' : '';       // (the map says where, itself)
     timerEl.style.visibility = mapOpen ? 'hidden' : '';     // (the map's switches take its place)
-    if (!mapOpen) { zoomPop.classList.remove('on'); zoomBtn.classList.remove('on'); }
+    if (!mapOpen) { zoomPop.classList.remove('on'); zoomBtn.classList.remove('on'); viewPop.classList.remove('on'); viewBtn.classList.remove('on'); }
     togEl.classList.toggle('on', mapOpen);
     mapBtn.blur();
     if (mapOpen && !earth) { const { w, h } = panelSize(); makeSolarSystem(w, h); }
@@ -4282,7 +4292,7 @@
   // What the map shows, and the markers at the panel's edge track
   // (the Sun and the Voyagers always)
   const show = { planets: true, moons: true, asteroids: true, comets: true, regions: true, orbits: true };
-  const togEl = document.getElementById('mapTog');
+  const togEl = document.getElementById('mapTog'), viewBtn = document.getElementById('viewBtn'), viewPop = document.getElementById('viewPop');
   for (const b of togEl.querySelectorAll('button[data-show]')) {
     b.addEventListener('click', () => {
       show[b.dataset.show] = !show[b.dataset.show];
@@ -4311,7 +4321,8 @@
   }
   setZoom(100 * Math.log(3) / Math.log(ZOOM_MAX));   // opens at 3×
   const zoomBtn = document.getElementById('zoomBtn'), zoomPop = document.getElementById('zoomPop');
-  zoomBtn.addEventListener('click', () => { zoomBtn.classList.toggle('on', zoomPop.classList.toggle('on')); zoomBtn.blur(); });
+  zoomBtn.addEventListener('click', () => { viewBtn.classList.remove('on'); viewPop.classList.remove('on'); zoomBtn.classList.toggle('on', zoomPop.classList.toggle('on')); zoomBtn.blur(); });
+  viewBtn.addEventListener('click', () => { zoomBtn.classList.remove('on'); zoomPop.classList.remove('on'); viewBtn.classList.toggle('on', viewPop.classList.toggle('on')); viewBtn.blur(); });
   zoomSlider.addEventListener('input', () => setZoom(+zoomSlider.value));
   zoomSlider.addEventListener('change', () => zoomSlider.blur());
   // On touchscreens a slider follows the finger anywhere along it (iPhone's
