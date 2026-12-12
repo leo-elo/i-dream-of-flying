@@ -395,6 +395,7 @@
     top: 8px;
     max-width: calc(100% - 70px); box-sizing: border-box;   /* (the whole name, on one line: the script shrinks the type to fit) */
     white-space: nowrap; overflow: hidden; text-align: center;
+    word-spacing: -0.3em;                                   /* (a monospace space is wide: tighter, to read as one ordinary space) */
     z-index: 16;
     display: none;
     padding: 2px 10px;
@@ -407,7 +408,7 @@
   }
   /* a new place: it comes up, and slowly fades away */
   #hud.on { animation: hudFade 7s ease-out forwards; }
-  #hud.flip { right: auto; top: auto; left: 10px; bottom: 8px; }   /* (the panel upside down: top right on screen) */
+  #hud.flip { transform: rotate(180deg); }   /* (the panel upside down: its top right is the screen's bottom left; the type turned back upright) */
   body.paused #hud { animation-play-state: paused; }
   @keyframes hudFade { 0% { opacity: 0; } 8% { opacity: 1; } 45% { opacity: 1; } 100% { opacity: 0; } }
 
