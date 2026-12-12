@@ -1507,14 +1507,16 @@
   }
 
   // Let go of it: it carries on along its course
-  function dismount(now) {
+  function dismount(now, keepSpeed) {
     if (!mount) return;
     if (mount.src) {
       // a body of the solar system: it was there all along
       const s = mount.src;
       // a comet, once ridden, leaves its orbit: straight on, at half the speed
+      // (or at its own speed, when the hero ejects from it to land)
       if (s.def && s.def.comet) {
-        s.free = { x: s.wx - SOL.x, y: s.wyc - SOL.y, vx: s.ownVx / 2, vy: s.ownVy / 2 };
+        const f = keepSpeed ? 1 : 2;
+        s.free = { x: s.wx - SOL.x, y: s.wyc - SOL.y, vx: s.ownVx / f, vy: s.ownVy / f };
         s.offVx = s.offVy = undefined;
       }
       mount.src.mounted = false;
@@ -4475,6 +4477,7 @@
     // the field, back into its ship (if it came with one)
     const rock = onRock() || (mode === 'ride' && mount && (mount.emoji === METEOR || (mount.src && mount.src.def && (mount.src.def.comet || mount.src.def.probe))));
     if (rock && T && !(mount.src && mount.src === T)) {
+      if (ejectToLand(T, now)) return IDLE;                    // close to where it's going: off the rock, and down
       if (onRock() && landedShip && inBelt() < 0.05 && (mount.t2 || 0) > 1) { takeOff(now); return IDLE; }
       return steerRock(runUp(T) || T);
     }
@@ -4486,6 +4489,37 @@
     if ((mode === 'rocket' || mode === 'ufo') && !leftEarth) return { x: 0, y: -1, p: 1, act: true };   // up into space
     if (piloted() && T) return flyTo(runUp(T) || T);
     return seekRide(now);
+  }
+  // On autopilot, on or riding an asteroid or comet, near the planet (or moon,
+  // or the Sun) it's making for: eject, and land there. The rock left behind
+  // goes on at its own speed and heading (an asteroid is just let go; a comet
+  // stays tracked, free of its orbit).
+  function ejectToLand(c, now) {
+    if (!c.fixed || c.gone || c.mounted || !captor(c) || planetRides()) return false;
+    const { w, h } = panelSize();
+    const hit = 0.38 * HERO * K + c.size * 0.38;
+    if (Math.hypot(c.x + c.size * 0.55 - w / 2, c.y + c.size * 0.5 - h / 2) > hit * 3) return false;
+    const rockV = mount.src ? (mount.src.ownVx || 0) : mount.vx;
+    const ship = mode === 'planet' ? landedShip : null;      // (the ship it came with lands too)
+    dismount(now, true);
+    landedShip = ship;
+    rideBurst = null;
+    mountOn(c, 'landing');
+    if (ship) {
+      const el = document.createElement('div');
+      el.className = 'g mount ship';
+      el.textContent = ship.emoji;
+      el.style.filter = ship.tint;
+      gearEl.append(el);
+    }
+    const dx = c.x + c.size * 0.55 - w / 2, dy = c.y + c.size * 0.5 - h / 2;   // (after the view settles)
+    mount.ox = dx;
+    mount.oy = dy;
+    mount.r0 = Math.hypot(dx, dy) / K;
+    mount.th0 = Math.atan2(-dy, -dx);
+    mount.land = Math.random() * 2 * Math.PI;                // a random spot
+    mount.sweep = (rockV - c.ownVx >= 0 ? 1 : -1) * 0.8;
+    return true;
   }
   // Something better to fly with: the best thing in sight it could catch
   function seekRide(now) {
@@ -4612,7 +4646,9 @@
     const d = sunDist();
     const name = d > VOID ? 'Deep interstellar space'
       : REGIONS.find(q => d < q[0])[1] || (d < 1.45 ? 'Inner solar system' : 'Outer solar system');
-    if (mount && mount.src && !mount.globe) return mode === 'ride' ? name : `At ${mount.name}`;   // (riding something: just the region)
+    // arrived (landed on it, or riding a planet): just its name, nothing else
+    // alongside; riding a comet or Voyager, it's still the region
+    if (mount && mount.src && !mount.globe) return mode === 'ride' && !mount.planetRide ? name : mount.name;
     let close = null, best = 4000;
     for (const c of bodies) {
       if (c.gone || (globeTrip && c === earth)) continue;      // (part V: not near the Earth it's on)
