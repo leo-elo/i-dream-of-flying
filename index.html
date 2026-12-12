@@ -198,12 +198,13 @@
     transform: translate(-50%, -50%) rotate(-90deg);           /* (up to zoom in) */
     cursor: pointer; accent-color: #f0b400; touch-action: none;
   }
-  #mapTog { display: none; align-items: center; gap: 8px; flex-wrap: wrap; }
+  #mapTog { display: none; align-items: center; gap: 6px; flex-wrap: nowrap; }
   #mapTog.on { display: flex; }
   /* what the map shows: little squares, after "View:" */
-  #viewRow { display: flex; align-items: center; gap: 6px; padding: 3px 6px; background: #fff; color: #000; border: 2px solid #000; border-radius: 10px;
+  #viewRow { display: flex; flex-wrap: nowrap; white-space: nowrap; align-items: center; gap: 6px; padding: 3px 6px; background: #fff; color: #000; border: 2px solid #000; border-radius: 10px;
     font: bold 13px ui-monospace, Menlo, Consolas, "Courier New", monospace; }
-  #viewSq { display: flex; gap: 4px; }
+  #viewSq { display: flex; flex-wrap: nowrap; gap: 4px; }
+  @media (max-width: 420px) { #viewRow { gap: 4px; padding: 3px 4px; font-size: 12px; } #viewSq { gap: 3px; } #mapTog button { width: 26px; height: 26px; } #mapTog #zoomBtn { width: 32px; height: 32px; } }
   #mapTog button {
     width: 28px; height: 28px; padding: 0; text-align: center; background: #ffd400; color: #000; border: 2px solid #000; border-radius: 6px;
     font-size: 15px; line-height: 1; font-family: "Apple Color Emoji", "Segoe UI Emoji", "Noto Color Emoji", sans-serif; cursor: pointer; touch-action: manipulation;
@@ -235,7 +236,7 @@
   #autoPick .picks button.cur { background: #ffd400; }
   @media (max-width: 700px), (pointer: coarse) { #autoPick .picks button { flex: 1 1 calc(50% - 3px); min-width: 0; font-size: 13px; padding: 4px 5px; } }
   #autoX { position: absolute; right: 10px; top: 10px; width: 36px; height: 36px; padding: 0; font: bold 20px/1 ui-monospace, Menlo, Consolas, "Courier New", monospace; color: #000; background: #fff; border: 3px solid #000; border-radius: 10px; cursor: pointer; }
-  @media (max-width: 700px), (pointer: coarse) { .mark .lab { display: none; } #viewSq { display: grid; grid-template-columns: repeat(3, 28px); } }
+  @media (max-width: 700px), (pointer: coarse) { .mark .lab { display: none; } }
   #zoomBar input { width: clamp(90px, 24vmin, 200px); margin: 0; cursor: pointer; accent-color: #f0b400; touch-action: none; }
   body.touch #zoomBar input { height: 28px; }
   #zoomBar output { min-width: 2.4em; text-align: right; }
@@ -793,7 +794,7 @@
       <button id="mapBtn" aria-label="Map of the solar system" title="Map (M)">🗺️</button>
       <button id="autoBtn" aria-label="Autopilot" title="Autopilot">🤖</button>
       <div id="mapTog">
-      <div id="zoomBar"><button id="zoomBtn" aria-label="Zoom" title="Zoom">🔍</button>
+      <div id="zoomBar"><button id="zoomBtn" aria-label="Zoom" title="Zoom">🔭</button>
         <div id="zoomPop"><output id="zoomOut">1×</output><input id="zoomSlider" type="range" min="0" max="100" step="1" value="0" aria-label="Map zoom"></div></div>
       <div id="viewRow">View:<div id="viewSq">
         <button data-show="planets" aria-label="Planets" title="Planets" aria-pressed="true">🪐</button>
