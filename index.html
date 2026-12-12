@@ -3633,9 +3633,8 @@
       if (!clouds.some(c => c.el.textContent === '🛰️' && c.x > -c.size && c.x < w && c.y > -c.size && c.y < h)) poem('interlunar');
     }
     const d = out ? sunDist() : 0;
-    // the Moon's, once past its orbit; the solar system's, once past the orbit of Venus (going in) or Mars (going out)
-    const luna = out && bodyNamed('Moon');
-    poem('Moon', !!luna && !luna.gone && de > luna.a);                // (past the Moon's orbit round the Earth)
+    // the solar system's, once past the orbit of Venus (going in) or Mars (going out)
+    // (the Moon's own text comes on landing there, with the other bodies')
     poem('system', out && (d < ORBIT_VENUS || d > ORBIT_MARS));
     poem('shock', out && d > SHOCK);
     poem('heliopause', out && d > PAUSE);
