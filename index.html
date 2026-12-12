@@ -4944,7 +4944,8 @@
     errBox.textContent = 'Error: ' + ((err && err.message) || err) + '\n' + st + '\n(tap to hide)';
     errBox.style.display = 'block';
   }
-  window.addEventListener('error', e => showError(e.error || e.message));
+  // (Safari's own share sheet and extensions raise a nameless "Script error." that is not ours: ignored)
+  window.addEventListener('error', e => { if (!e.error && !e.lineno && !e.filename) return; showError(e.error || e.message); });
   window.addEventListener('unhandledrejection', e => showError(e.reason));
   let last = performance.now();
   let prevAction = false, lastIx = 0, lastIy = 0;
