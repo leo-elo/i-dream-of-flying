@@ -224,12 +224,16 @@
   }
   #autoPick h2 { margin: 0 40px 8px 0; }
   #autoPick h3 { margin: 10px 0 6px; font-size: 14px; }
-  #autoPick .picks { display: flex; flex-wrap: wrap; gap: 6px; }
+  /* the groups (Manual; the Sun and planets; comets; Voyagers; Beyond and the Full Tour), each
+     filling its lines with no gaps: two to a line on a phone */
+  #autoPick .picks { display: flex; flex-wrap: wrap; gap: 6px; margin-top: 6px; }
+  #autoPick .picks button { flex: 1 1 auto; white-space: normal; overflow-wrap: anywhere; }
   #autoPick .picks button {
     padding: 4px 10px; background: #fff; color: #000; border: 2px solid #000; border-radius: 10px;
     font: bold 14px ui-monospace, Menlo, Consolas, "Courier New", monospace; cursor: pointer; touch-action: manipulation;
   }
   #autoPick .picks button.cur { background: #ffd400; }
+  @media (max-width: 700px), (pointer: coarse) { #autoPick .picks button { flex: 1 1 calc(50% - 3px); min-width: 0; font-size: 13px; padding: 4px 5px; } }
   #autoX { position: absolute; right: 10px; top: 10px; width: 36px; height: 36px; padding: 0; font: bold 20px/1 ui-monospace, Menlo, Consolas, "Courier New", monospace; color: #000; background: #fff; border: 3px solid #000; border-radius: 10px; cursor: pointer; }
   @media (max-width: 700px), (pointer: coarse) { .mark .lab { display: none; } #viewSq { display: grid; grid-template-columns: repeat(3, 28px); } }
   #zoomBar input { width: clamp(90px, 24vmin, 200px); margin: 0; cursor: pointer; accent-color: #f0b400; touch-action: none; }
@@ -806,8 +810,10 @@
       <div class="box">
         <button id="autoX" aria-label="Close">✕</button>
         <h2 id="autoTitle">🤖 Autopilot</h2>
-        <div class="picks"><button data-v="">Manual</button><button data-v="tour">Full Tour 🖼️</button></div>
+        <div class="picks"><button data-v="">Manual</button></div>
         <div class="picks" id="pickPlaces"></div>
+        <div class="picks" id="pickComets"></div>
+        <div class="picks" id="pickProbes"></div>
         <div class="picks" id="pickRegions"></div>
       </div>
     </div>
@@ -4364,10 +4370,12 @@
   const earthGap = () => earth ? Math.hypot(camX - earth.wx, heroY - earth.wyc) : 0;
   {
     const pick = (box, v, label) => { const b = document.createElement('button'); b.dataset.v = v; b.textContent = label; box.append(b); };
-    for (const d of SOLAR) pick(document.getElementById('pickPlaces'), d.name, d.name);
+    const places = document.getElementById('pickPlaces'), comets = document.getElementById('pickComets'), probes = document.getElementById('pickProbes');
+    for (const d of SOLAR) pick(d.comet ? comets : d.probe ? probes : places, d.name, d.name);
     const regions = document.getElementById('pickRegions');
     // (only Beyond is offered; the other regions are no longer picks)
     pick(regions, 'beyond', 'Beyond');                 // (into the first black hole or wormhole, and on, every time)
+    pick(regions, 'tour', 'Full Tour 🖼️');             // (the Gallery, last, next to Beyond)
   }
   // the window: pauses the game; the one it's on is marked
   let autoOpen = false;
