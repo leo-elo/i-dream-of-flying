@@ -4660,7 +4660,7 @@
 
   // Where the hero is, in words
   function whereabouts() {
-    if (!leftEarth) return layerAt(heroY) >= 4 ? 'Space, just above Earth' : heroY > -HERO_HALF - 5 ? 'On Earth' : 'Earth’s atmosphere';
+    if (!leftEarth) return layerAt(heroY) >= 4 ? 'Earth orbit' : 'Earth';      // (the ground and the sky: just Earth)
     const d = sunDist();
     const name = d > VOID ? 'Deep interstellar space'
       : REGIONS.find(q => d < q[0])[1] || (d < 1.45 ? 'Inner solar system' : 'Outer solar system');
@@ -4673,7 +4673,7 @@
       const gap = Math.hypot(c.wx - camX, c.wyc - heroY);
       if (gap < best) { best = gap; close = c; }
     }
-    return close ? `Near ${close.name}` : name;
+    return close ? close.name : name;
   }
 
   function roman(n) {
