@@ -4799,11 +4799,18 @@
       const r1 = hi === Infinity ? Math.hypot(Math.max(cx, w - cx), Math.max(cy, h - cy)) + 10 : far(hi * SUN_DIST);   // (deep interstellar space: on to the map's edge)
       g.fillStyle = 'rgba(255, 212, 0, 0.07)';
       g.beginPath(); g.arc(cx, cy, r1, 0, 7); if (r0) g.arc(cx, cy, r0, 0, 7, true); g.fill();
-      g.lineWidth = 1.5;
-      g.setLineDash([6, 5]);
+      g.setLineDash([7, 5]);
+      // every boundary, fainter; the two around the hero bold
+      for (const q of REGIONS) {
+        const r = q[0];
+        if (!r || r === Infinity || r === lo || r === hi) continue;
+        g.lineWidth = 1.5; g.strokeStyle = `rgba(${rgbAt(r)}, 0.5)`;
+        g.beginPath(); g.arc(cx, cy, far(r * SUN_DIST), 0, 7); g.stroke();
+      }
+      g.lineWidth = 3;
       for (const r of [lo, hi]) {
         if (!r || r === Infinity) continue;
-        g.strokeStyle = `rgba(${rgbAt(r)}, 0.8)`;
+        g.strokeStyle = `rgba(${rgbAt(r)}, 1)`;
         g.beginPath(); g.arc(cx, cy, far(r * SUN_DIST), 0, 7); g.stroke();
       }
       g.setLineDash([]);
