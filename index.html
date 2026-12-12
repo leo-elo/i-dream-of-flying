@@ -3349,6 +3349,7 @@
     part = (part + 1) % 5;                     // (after Part V, Part I again)
     scramble(part % 5);
     for (const k of ['earth', 'animals', 'machines']) poemOn.delete(k);
+    poemShown.clear();                         // (every text once more, in the new part)
   }
   const pick = a => a[Math.floor(Math.random() * a.length)];
   const POEM_LINES = Object.values(POEMS).map(t => t.split('\n').map(l => l.trim()).filter(Boolean));
@@ -3554,11 +3555,12 @@
   // into a region (again after leaving it). The first three, on Earth, as
   // animals and with machines, come once.
   const poemOn = new Set();
+  const poemShown = new Set();                   // the texts shown in this part (each appears just once per part)
   function poem(key, now = true, once = false) {
     if (!now) { if (!once) poemOn.delete(key); return; }
-    if (poemOn.has(key)) return;
+    if (poemOn.has(key) || poemShown.has(key)) return;
     poemOn.add(key);
-    if (POEMS[key] && !poemQueue.includes(key)) poemQueue.push(key);
+    if (POEMS[key] && !poemQueue.includes(key)) { poemQueue.push(key); poemShown.add(key); }
   }
   function showPoems() {
     // (not while landing: only once down, and off the ship)
@@ -3572,6 +3574,7 @@
     }
     if (poemQueue.length && !verseBusy && !poemOpen) openPoem(poemQueue.shift());
   }
+  let orbitSince = null;
   function checkPoems(now, heroLayer) {
     // back on the surface of the Earth from space: the next part (and its
     // first texts again)
@@ -3584,7 +3587,9 @@
     poem('animals', mode === 'flap', true);
     poem('machines', ['plane', 'heli', 'balloon', 'chute'].includes(mode) || (mode === 'rocket' && !leftEarth), true);
     const nearEarth = heroLayer >= 4 && !leftEarth || mode === 'orbit' || mode === 'drift' || onSatellite();
-    poem('orbit', nearEarth);
+    // (the one for space: 3 seconds after reaching orbit)
+    if (nearEarth) { if (orbitSince === null) orbitSince = now; } else orbitSince = null;
+    poem('orbit', nearEarth && now - orbitSince >= 3000);
     // landed: on whatever it landed on
     const onBody = mount && mount.name && (mode === 'planet' || (mode === 'ride' && mount.planetRide));
     for (const k of [...poemOn]) if (POEMS[k] && /^[A-Z]/.test(k) && !(onBody && mount.name === k)) poemOn.delete(k);
@@ -3598,7 +3603,10 @@
       if (!clouds.some(c => c.el.textContent === '🛰️' && c.x > -c.size && c.x < w && c.y > -c.size && c.y < h)) poem('interlunar');
     }
     const d = out ? sunDist() : 0;
-    poem('system', out && de > 9000);
+    // the Moon's, on the way to it; the solar system's, once past the orbit of Venus (going in) or Mars (going out)
+    const luna = out && bodyNamed('Moon');
+    poem('Moon', !!luna && !luna.gone && Math.hypot(luna.wx - camX, luna.wyc - heroY) < 2500);
+    poem('system', out && (d < ORBIT_VENUS || d > ORBIT_MARS));
     poem('shock', out && d > SHOCK);
     poem('heliopause', out && d > PAUSE);
     poem('bow', out && d > BOW);
@@ -3625,6 +3633,7 @@
   // begins) from either side halves its speed with a jolt; its gusts push it sideways; the heliopause bounces it back unless
   // it's fast enough (more so coming back in); the bow wave is a headwind.
   const SHOCK = 9.4, PAUSE = 11, BOW = 15.2;
+  const ORBIT_VENUS = 0.7233, ORBIT_MARS = 1.5238;
   let prevSun = null;
   function regionForces(dt, now) {
     const d = sunDist(), pd = prevSun === null ? d : prevSun;
