@@ -3587,9 +3587,9 @@
     poem('animals', mode === 'flap', true);
     poem('machines', ['plane', 'heli', 'balloon', 'chute'].includes(mode) || (mode === 'rocket' && !leftEarth), true);
     const nearEarth = heroLayer >= 4 && !leftEarth || mode === 'orbit' || mode === 'drift' || onSatellite();
-    // (the one for space: 3 seconds after reaching orbit)
+    // (the one for space: 1 second after reaching orbit)
     if (nearEarth) { if (orbitSince === null) orbitSince = now; } else orbitSince = null;
-    poem('orbit', nearEarth && now - orbitSince >= 3000);
+    poem('orbit', nearEarth && now - orbitSince >= 1000);
     // landed: on whatever it landed on
     const onBody = mount && mount.name && (mode === 'planet' || (mode === 'ride' && mount.planetRide));
     for (const k of [...poemOn]) if (POEMS[k] && /^[A-Z]/.test(k) && !(onBody && mount.name === k)) poemOn.delete(k);
@@ -3603,9 +3603,9 @@
       if (!clouds.some(c => c.el.textContent === '🛰️' && c.x > -c.size && c.x < w && c.y > -c.size && c.y < h)) poem('interlunar');
     }
     const d = out ? sunDist() : 0;
-    // the Moon's, on the way to it; the solar system's, once past the orbit of Venus (going in) or Mars (going out)
+    // the Moon's, once past its orbit; the solar system's, once past the orbit of Venus (going in) or Mars (going out)
     const luna = out && bodyNamed('Moon');
-    poem('Moon', !!luna && !luna.gone && Math.hypot(luna.wx - camX, luna.wyc - heroY) < 2500);
+    poem('Moon', !!luna && !luna.gone && de > luna.a);                // (past the Moon's orbit round the Earth)
     poem('system', out && (d < ORBIT_VENUS || d > ORBIT_MARS));
     poem('shock', out && d > SHOCK);
     poem('heliopause', out && d > PAUSE);
