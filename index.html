@@ -965,8 +965,8 @@
     // UFOs: rare until near Mars's orbit
     const mix = [['🛸', 0.02 + 0.28 * step(ROCKET_REACH - 0.15, ROCKET_REACH, sunDist())]];
     if (sunDist() < ROCKET_REACH) mix.push(['🚀', n <= 2 ? 3 : 1.2 * Math.pow(0.5, n - 1)]);   // (plenty round Earth)
-    if (n === 1) mix.push(['🛰️', 2]);
-    else if (n === 2) mix.push(['🛰️', 1]);
+    if (n === 1) mix.push(['🛰️', 1]);                   // (half as many satellites as before)
+    else if (n === 2) mix.push(['🛰️', 0.5]);
     else {
       // asteroids: mostly in the belts (the only comets are the real ones)
       mix.push([METEOR, (onPlanet ? 0.4 : 1) * (0.1 + 4 * inBelt())]);
@@ -3934,8 +3934,8 @@
     // the Earth moves off: satellites and rockets
     {
       const { w, h } = panelSize(), ER = earth.size * EARTH_BALL;
-      for (let i = 0; i < 10; i++) {
-        const e = i < 6 ? '🛰️' : '🚀';
+      for (let i = 0; i < 7; i++) {
+        const e = i < 3 ? '🛰️' : '🚀';
         const c = makeCloud('flier', e);
         c.size *= 0.6;
         c.el.style.fontSize = c.size + 'px';
@@ -4513,10 +4513,10 @@
   // goes on at its own speed and heading (an asteroid is just let go; a comet
   // stays tracked, free of its orbit).
   function ejectToLand(c, now) {
-    if (!c.fixed || c.gone || c.mounted || !captor(c) || planetRides()) return false;
+    if (!c.fixed || !c.el || c.gone || c.mounted || !captor(c) || planetRides()) return false;
     const { w, h } = panelSize();
     const hit = 0.38 * HERO * K + c.size * 0.38;
-    if (Math.hypot(c.x + c.size * 0.55 - w / 2, c.y + c.size * 0.5 - h / 2) > hit * 3) return false;
+    if (!(Math.hypot(c.x + c.size * 0.55 - w / 2, c.y + c.size * 0.5 - h / 2) <= hit * 3)) return false;   // (not placed on screen yet, or too far: no)
     const rockV = mount.src ? (mount.src.ownVx || 0) : mount.vx;
     const ship = mode === 'planet' ? landedShip : null;      // (the ship it came with lands too)
     dismount(now, true);
