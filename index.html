@@ -1614,8 +1614,18 @@
     return UFO_EDGE[i] * (1 - k) + UFO_EDGE[(i + 1) % UFO_EDGE.length] * k;
   };
   // saucer: in the ship's shape (on a UFO, at every level; on anything, at BULLET)
+  let shieldG = null, shieldKey = '', shieldBuilt = -1e9, shieldS = 0;
   function drawShield(now, cx, cy, R, ang, turn, hug, saucer, globe) {
     if (!shields && !globe) return;
+    // (redrawn about 30 times a second; in between, only moved and turned)
+    const key = (saucer ? 1 : 0) + '|' + shields + '|' + (globe ? 1 : 0);
+    if (shieldG && shieldG.isConnected && key === shieldKey && now - shieldBuilt < 33 && now >= shieldBuilt) {
+      fieldEl.style.left = `calc(50% + ${cx.toFixed(1)}px)`;
+      fieldEl.style.top = `calc(50% + ${cy.toFixed(1)}px)`;
+      fieldEl.style.margin = `${-shieldS}px 0 0 ${-shieldS}px`;
+      shieldG.setAttribute('transform', `rotate(${saucer ? (ang - turn).toFixed(1) : 0})`);
+      return;
+    }
     const t = now / 1000, amp = Math.max(1.2, R * (!saucer ? 0.035 : 0.014)), sw = Math.max(1.5, R * (!saucer ? 0.045 : 0.02));
     const wavy = (rf, k, ph) => {
       let d = '';
@@ -1655,11 +1665,13 @@
     fieldEl.style.margin = `${-S}px 0 0 ${-S}px`;
     fieldEl.innerHTML = `<svg width="${2 * S}" height="${2 * S}" viewBox="${-S} ${-S} ${2 * S} ${2 * S}">` +
       `<g transform="rotate(${saucer ? rot : 0})" fill="none" stroke="${globe || shields >= BULLET ? '#3aa0ff' : '#ffd83a'}" stroke-width="${sw.toFixed(1)}">${paths}</g></svg>`;
+    shieldG = fieldEl.querySelector('g'); shieldKey = key; shieldBuilt = now; shieldS = S;
   }
 
   // Coming apart: the thing breaks into wedges that fly off, turning, and fade
   // (x, y: its centre in the panel; size: its font size)
   function disintegrate(el, x, y, size) {
+    if (Math.random() < 0.5) return;           // (half of the crashes get the animation; lighter on phones)
     const box = document.createElement('div');
     box.className = 'shatter';
     box.style.left = x + 'px'; box.style.top = y + 'px';
@@ -2062,7 +2074,7 @@
       emoji = pickSpace(spaceLayer(layer), (mode === 'landing' || mode === 'planet') && !globeTrip);   // (pushing the Earth isn't sitting on a planet)
       // in the Oort cloud the rocks are lumps of ice
       if (emoji === METEOR && sunDist() > OORT[0])
-        tint = 'grayscale(1) sepia(1) hue-rotate(155deg) saturate(1.8) brightness(1.55) opacity(0.88) drop-shadow(0 0 5px rgba(190, 245, 255, 0.85))';
+        tint = 'grayscale(1) sepia(1) hue-rotate(155deg) brightness(1.7)';      // (light on purpose: no glow or fade, which phones struggle with)
     } else {
       const r = Math.random();
       if (layer === 0 && r < 0.12) { emoji = '🎈'; launch = true; }      // rising from the ground
