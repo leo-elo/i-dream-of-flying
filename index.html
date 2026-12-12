@@ -3350,7 +3350,7 @@
   // (rockets and UFOs always fly as themselves)
   const SCRAMBLE_FORMS = ['🪰', '🦟', '🐝', '🦋', '🦅', '🕊️', '🦇', '🛩️', '✈️', '🚁', '🎈', '🪂', '🛰️'];
   let scr = { forms: {}, flipX: false, flipY: false, turn: false, thrust: 1, grav: 1 };
-  const TITLE = 'I dream of flying.', TITLE_SEEDS = [null, 'I', 'dream', 'of', 'flying'];
+  const TITLE = 'i dream of flying', TITLE_SEEDS = [null, 'I', 'dream', 'of', 'flying'];
   let partTitle = TITLE;
   const planetRides = () => part % 5 === 2 || part % 5 === 3;
   function scramble(partIdx) {
@@ -3415,7 +3415,7 @@
       if (c === ' ' && text.endsWith(' ')) continue;
       text += c;
     }
-    return text.trim().replace(/[.,;:!?—-]+$/, '') + '.';
+    return text.trim().replace(/[.,;:!?—-]+$/, '').toLowerCase();   // (lower case, no period: like the texts)
   }
   function markovPoem(key) {
     const own = POEMS[key].split('\n').map(l => l.trim()).filter(Boolean);
