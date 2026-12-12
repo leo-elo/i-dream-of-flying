@@ -806,7 +806,7 @@
       <div class="box">
         <button id="autoX" aria-label="Close">✕</button>
         <h2 id="autoTitle">🤖 Autopilot</h2>
-        <div class="picks"><button data-v="">Manual</button><button data-v="tour">Full Tour</button></div>
+        <div class="picks"><button data-v="">Manual</button><button data-v="tour">Full Tour 🖼️</button></div>
         <h3>Places</h3><div class="picks" id="pickPlaces"></div>
         <h3>Regions</h3><div class="picks" id="pickRegions"></div>
       </div>
@@ -4337,7 +4337,8 @@
   // until it has seen them all; then out past the Oort cloud until a black
   // hole or wormhole takes it, back to the centre of the Earth, and again.
   const autoBtn = document.getElementById('autoBtn'), autoPick = document.getElementById('autoPick');
-  const GALLERY_PLACES = ['Sun', 'Mercury', 'Venus', 'Mars', 'Jupiter', 'Saturn', 'Uranus', 'Neptune', 'Pluto'];
+  // (only the bodies with poetic texts, then on out beyond)
+  const GALLERY_PLACES = ['Sun', 'Mercury', 'Venus', 'Moon', 'Mars', 'Jupiter', 'Saturn', 'Uranus', 'Neptune', 'Pluto'];
   // the regions with texts, outward from the surface of the Earth (and how
   // to tell it's there: away from Earth, or from the Sun)
   const AUTO_REGIONS = [
