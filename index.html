@@ -180,6 +180,23 @@
     background: #fff; border: 3px solid #000; border-radius: 12px; cursor: pointer; touch-action: manipulation;
     font-family: "Apple Color Emoji", "Segoe UI Emoji", "Noto Color Emoji", sans-serif;
   }
+  /* the volume: a button, and a slider standing up above it */
+  #volBar { position: relative; }
+  #volBtn {
+    width: 42px; height: 42px; padding: 0; font: 22px/1 "Apple Color Emoji", "Segoe UI Emoji", "Noto Color Emoji", sans-serif; color: #000;
+    background: #fff; border: 3px solid #000; border-radius: 12px; cursor: pointer; touch-action: manipulation;
+  }
+  #volBtn.on { background: #ffd400; }
+  #volPop {
+    position: absolute; left: 50%; bottom: calc(100% + 8px); transform: translateX(-50%); display: none;
+    width: 44px; height: 170px; box-sizing: border-box; background: #fff; border: 3px solid #000; border-radius: 12px;
+  }
+  #volPop.on { display: block; }
+  #volPop input {
+    position: absolute; left: 50%; top: 50%; width: 140px; height: 28px; margin: 0;
+    transform: translate(-50%, -50%) rotate(-90deg);           /* (up for louder) */
+    cursor: pointer; accent-color: #f0b400; touch-action: none;
+  }
   /* the map's zoom: a button, and a slider standing up above it */
   #zoomBar { position: relative; }
   #zoomBtn, #mapTog #zoomBtn {
@@ -798,6 +815,8 @@
     <div id="hud"></div>
     <div id="dock">
       <button id="fullBtn" aria-label="Full screen" title="Full screen">⛶</button>
+      <div id="volBar"><button id="volBtn" aria-label="Volume" title="Volume">🔊</button>
+        <div id="volPop"><input id="volSlider" type="range" min="0" max="100" step="1" value="100" aria-label="Volume"></div></div>
       <button id="helpBtn" aria-label="About" title="About">?</button>
       <button id="ctrlBtn" aria-label="Controls" title="Controls">🕹️</button>
       <button id="mapBtn" aria-label="Map of the solar system" title="Map (M)">🗺️</button>
@@ -931,6 +950,482 @@
     }
   }
 
+  // ---- Music (from Leo's Emojitune) ----
+  // The game's sound is a piece made in Emojitune from 🌎🌍🌏🤩🚀 (melody, bass and
+  // noise), played by Emojitune's own engine. Each new emoji the hero runs into
+  // is added on to it, read the way Emojitune reads an emoji (each patch of one
+  // color a note: its left edge the start, its width the length, its color the
+  // pitch); none twice, and all of them kept until the next part, which starts
+  // again from the five.
+  const tune = (() => {
+    const emojitune = (function emojitune(S) {
+    const NOTE = { C: 0, D: 2, E: 4, F: 5, G: 7, A: 9, B: 11 };
+    const midi = n => {
+      if (typeof n === 'number') return n;
+      const m = /^([A-Ga-g])(#|b)?(-?\d+)$/.exec(String(n).trim());
+      return m ? NOTE[m[1].toUpperCase()] + (m[2] === '#' ? 1 : m[2] === 'b' ? -1 : 0) + 12 * (+m[3] + 1) : 60;
+    };
+    const hz = n => 440 * Math.pow(2, (midi(n) - 69) / 12);
+    // seeded random numbers: the same seed always gives the same sound
+    const rng = s => () => { s = s + 0x6D2B79F5 | 0; let t = Math.imul(s ^ s >>> 15, 1 | s); t = t + Math.imul(t ^ t >>> 7, 61 | t) ^ t; return ((t ^ t >>> 14) >>> 0) / 4294967296; };
+    const hash = (a, b) => rng(Math.imul(a | 0, 7919) + Math.imul(b | 0, 104729) + 13)();
+    const fx = S.fx || {}, spb = 60 / (S.tempo || 100), loop = Math.max(1, S.bars || 1) * 4, seed = S.seed | 0;
+    const idx = (b, r) => Math.ceil(b * r - 1e-7);   // first step at or after beat b, at r steps per beat
+    const inWin = (b, b0, b1) => b >= b0 - 1e-7 && b < b1 - 1e-7;
+
+    // play(ctx, out, from, seconds): starts at beat `from`; live (with a timer) unless `seconds` is given, then all at once (for rendering)
+    function play(ctx, out, from, seconds) {
+      from = Math.max(0, from || 0);
+      const live = seconds === undefined, t0 = ctx.currentTime + (live ? 0.06 : 0), end = live ? Infinity : t0 + seconds;
+      const at = b => t0 + (b - from) * spb;
+      const srcs = [], sched = [], sr = ctx.sampleRate;
+      const gain = (v, to) => { const g = ctx.createGain(); g.gain.value = v; if (to) g.connect(to); return g; };
+      // layers -> mix -> drive -> crush -> filter -> dry + echo + reverb -> gate (glitch) -> volume -> out
+      const master = gain(S.volume == null ? 0.8 : S.volume, out), gate = gain(1, master);
+      const filt = ctx.createBiquadFilter(); filt.type = 'lowpass'; filt.frequency.value = Math.min(fx.filter || 20000, sr / 2 - 100); filt.connect(gate);
+      const mix = gain(1); let node = mix;
+      const shaper = f => { const w = ctx.createWaveShaper(), c = new Float32Array(4096); for (let i = 0; i < 4096; i++) c[i] = f(i / 2047.5 - 1); w.curve = c; node.connect(w); node = w; };
+      if (fx.drive > 0) { const k = 1 + fx.drive * 40; shaper(x => Math.tanh(k * x) / Math.tanh(k)); }
+      if (fx.crush > 0 && fx.crush < 16) { const q = Math.pow(2, fx.crush - 1); shaper(x => Math.round(x * q) / q); }
+      node.connect(filt);
+      if (fx.echo > 0) {
+        const d = ctx.createDelay(5), lp = ctx.createBiquadFilter(), fb = gain(0.3 + 0.55 * Math.min(1, fx.echo));
+        d.delayTime.value = Math.min(5, Math.max(0.01, (fx.echoTime || 0.75) * spb)); lp.frequency.value = 3500;
+        filt.connect(d); d.connect(lp); lp.connect(fb); fb.connect(d); lp.connect(gain(Math.min(1, fx.echo), gate));
+      }
+      if (fx.reverb > 0) {
+        const n = Math.floor(Math.min(10, Math.max(0.1, fx.size || 2)) * sr), ir = ctx.createBuffer(2, n, sr), r = rng(seed + 99);
+        for (let c = 0; c < 2; c++) { const a = ir.getChannelData(c); for (let i = 0; i < n; i++) a[i] = (r() * 2 - 1) * Math.pow(1 - i / n, 3); }
+        const cv = ctx.createConvolver(); cv.buffer = ir; filt.connect(cv); cv.connect(gain(Math.min(1, fx.reverb), gate));
+      }
+      const bus = v => gain(v == null ? 0.8 : v, mix);
+      // one second of seeded noise, shared by everything that hisses
+      const noise = ctx.createBuffer(1, sr, sr);
+      { const a = noise.getChannelData(0), r = rng(seed + 5); for (let i = 0; i < sr; i++) a[i] = r() * 2 - 1; }
+      let nc = 0;
+      const G = d => gain(0, d);
+      const env = (g, t, v, dur) => { g.gain.setValueAtTime(Math.max(v, 0.0001), t); g.gain.exponentialRampToValueAtTime(0.001, t + dur); };
+      const osc = (type, f, t, dur, d) => { const o = ctx.createOscillator(); o.type = type; o.frequency.setValueAtTime(f, t); o.connect(d); o.start(t); o.stop(Math.min(end, t + dur)); return o; };
+      const nz = (t, dur, d) => { const s = ctx.createBufferSource(); s.buffer = noise; s.connect(d); s.start(t, (nc++ * 0.137) % 0.8); s.stop(Math.min(end, t + dur)); return s; };
+      const filter = (type, f, q, d) => { const b = ctx.createBiquadFilter(); b.type = type; b.frequency.value = f; if (q != null) b.Q.value = q; b.connect(d); return b; };
+      const dist = new Float32Array(512);
+      for (let i = 0; i < 512; i++) { const x = i * 2 / 512 - 1; dist[i] = (Math.PI + 55) * x / (Math.PI + 55 * Math.abs(x)); }
+
+      // every sound is a tone made from the object, written out in the score:
+      // { w: the strength of each harmonic (1st, 2nd, …), a: attack, d: decay, s: sustain (0–1), r: release (seconds), n: noise (0–1) }
+      const waves = new Map();
+      const waveOf = tn => {
+        const w = tn && tn.w && tn.w.length ? tn.w : [1], key = w.join(',');
+        let p = waves.get(key);
+        if (!p) { p = ctx.createPeriodicWave(new Float32Array(w.length + 1), Float32Array.from([0].concat(w))); waves.set(key, p); }
+        return p;
+      };
+      function voice(tn, d, f, t, dur, v) {
+        if (t >= end || t + dur < ctx.currentTime - 0.05) return;
+        tn = tn || {}; v = v == null ? 0.7 : v;
+        const a = Math.max(0.002, tn.a || 0.01), dc = Math.max(0.02, tn.d || 0.3), su = tn.s == null ? 0.5 : tn.s, rl = Math.max(0.02, tn.r || 0.2);
+        const g = G(d), o = ctx.createOscillator(), peak = v * 0.5, off = Math.max(t + a, t + dur);
+        o.setPeriodicWave(waveOf(tn)); o.frequency.value = f; o.connect(g);
+        g.gain.setValueAtTime(0, t); g.gain.linearRampToValueAtTime(peak, t + a);
+        g.gain.setTargetAtTime(Math.max(0.0001, peak * su), t + a, dc / 3); g.gain.setTargetAtTime(0, off, rl / 3);
+        o.start(t); o.stop(Math.min(end, off + rl * 4));
+        if (tn.n > 0) { const ng = G(d); env(ng, t, v * tn.n * 0.5, a + dc * 0.5); nz(t, a + dc * 0.5 + 0.02, filter('bandpass', Math.min(f * 2, sr / 2 - 100), 1.5, ng)); }
+      }
+      // a drum made from the object: { f: pitch (Hz), drop: how far above it the hit starts, n: noise (0–1), d: decay (s), band: the noise's middle (Hz), w: harmonics }
+      function drum(k, t, v, d) {
+        const f = k.f || 100, dec = Math.max(0.02, k.d || 0.2), n = Math.min(1, Math.max(0, k.n || 0));
+        const g = G(d), o = ctx.createOscillator();
+        o.setPeriodicWave(waveOf(k)); o.frequency.setValueAtTime(f * (k.drop || 1), t); o.frequency.exponentialRampToValueAtTime(f, t + 0.04);
+        env(g, t, v * (1 - n * 0.8), dec); o.connect(g); o.start(t); o.stop(Math.min(end, t + dec + 0.05));
+        if (n > 0) { const ng = G(d); env(ng, t, v * n, dec * 0.7); nz(t, dec, filter('bandpass', Math.min(k.band || f * 4, sr / 2 - 100), 0.9, ng)); }
+      }
+
+      // ---- the layers: each schedules what falls between two beats ----
+      const panTo = (d, p) => { if (!p || !ctx.createStereoPanner) return d; const s = ctx.createStereoPanner(); s.pan.value = Math.max(-1, Math.min(1, p)); s.connect(d); return s; };
+      const M = S.melody;
+      if (M && M.notes && M.notes.length) {
+        const g = bus(M.vol), P = M.len > 0 ? M.len : loop;
+        sched.push((b0, b1) => {
+          for (let k = Math.floor(b0 / P); k * P < b1; k++) for (const n of M.notes) {
+            const b = k * P + n.t;
+            if (inWin(b, b0, b1)) voice((M.tones && M.tones[n.s]) || M.tone, panTo(g, n.p), hz(n.n), at(b), n.d * spb, n.v);
+          }
+        });
+      }
+      const B = S.bass;
+      if (B && B.notes && B.notes.length) {
+        const g = bus(B.vol), P = B.len > 0 ? B.len : loop;
+        sched.push((b0, b1) => {
+          for (let k = Math.floor(b0 / P); k * P < b1; k++) for (const n of B.notes) {
+            const b = k * P + n.t;
+            if (inWin(b, b0, b1)) voice(B.tone, g, hz(n.n), at(b), n.d * spb, n.v);
+          }
+        });
+      }
+      const D = S.beat;
+      if (D && D.tracks && D.tracks.length) {
+        const g = bus(D.vol), hu = D.human || 0;
+        sched.push((b0, b1) => {
+          for (let i = idx(b0, 4); i < idx(b1, 4); i++) {
+            const dyn = 1 + (hash(seed * 7 + 1, i) - 0.5) * 0.36 * hu;   // the whole band a little louder or softer
+            D.tracks.forEach((k, j) => {
+              const steps = k.steps || [], n = i % steps.length, x = +steps[n] || 0, hit = k.drum ? (t, v, d) => drum(k.drum, t, v, d) : null;
+              if (!steps.length || x <= 0 || !hit) return;
+              let v = (k.vol == null ? 1 : k.vol);
+              if (k.chance) { if (hash(seed * 31 + j, i) >= x) return; } else v *= x;   // chance: the step's value is the probability
+              const t = at(i / 4) + (hash(seed * 13 + j, i) - 0.5) * 0.009 * hu;
+              if (t >= end) return;
+              const f = Array.isArray(k.tune) ? k.tune[n] : k.tune;
+              hit(Math.max(t, ctx.currentTime), v * dyn, g, f);
+            });
+          }
+        });
+      }
+      const A = S.arp;
+      if (A && A.notes && A.notes.length) {
+        const g = bus(A.vol), r = A.rate || 4, N = A.notes, up = N.slice().sort((a, b) => midi(a) - midi(b)),
+          seq = A.dir === 'up' ? up : A.dir === 'down' ? up.slice().reverse() : A.dir === 'updown' ? up.concat(up.slice(1, -1).reverse()) : N;   // otherwise as the phrase plays them
+        sched.push((b0, b1) => {
+          for (let i = idx(b0, r); i < idx(b1, r); i++) {
+            const n = A.dir === 'random' ? N[Math.floor(hash(seed + 3, i % Math.round(loop * r)) * N.length)] : seq[i % seq.length];
+            voice(A.tone, g, hz(n), at(i / r), 0.85 / r * spb, 0.6);
+          }
+        });
+      }
+      const C = S.chaos;
+      if (C) {   // the logistic map x -> r x (1 - x), read as notes of a scale; it starts again every loop
+        const g = bus(C.vol), r = C.rate || 4, N = Math.max(1, Math.round(loop * r)), xs = [];
+        let x = C.x0 || 0.37;
+        for (let i = 0; i < N; i++) { x = C.r * x * (1 - x); xs.push(x); }
+        const sc = C.scale && C.scale.length ? C.scale : [0, 2, 4, 5, 7, 9, 11], base = midi(C.base), span = Math.max(1, C.span || 14);
+        sched.push((b0, b1) => {
+          for (let i = idx(b0, r); i < idx(b1, r); i++) {
+            const x = xs[i % N];
+            if (!(x >= 0 && x <= 1)) continue;
+            const dg = Math.min(span - 1, Math.floor(x * span));
+            voice(C.tone, g, hz(base + 12 * Math.floor(dg / sc.length) + sc[dg % sc.length]), at(i / r), 0.9 / r * spb, 0.3 + 0.5 * x);
+          }
+        });
+      }
+      const H = S.shepard;
+      if (H) {   // Shepard-Risset glissando: voices sweeping 7 octaves, one starting every period, fading in and out
+        const g = bus(H.vol), N = 7, T = Math.max(0.25, H.period || 2) * 4, f0 = hz(H.base || 'C1'), up = H.dir !== 'down';
+        let first = true;
+        const sweep = bs => {
+          const tS = at(bs), dur = N * T * spb, now = Math.max(tS, t0), el = now - tS;
+          if (el >= dur - 0.01 || now >= end) return;
+          const o = ctx.createOscillator(), gg = gain(0, g);
+          o.setPeriodicWave(waveOf(H.tone));
+          const fAt = e => f0 * Math.pow(2, N * (up ? e / dur : 1 - e / dur));
+          o.frequency.setValueAtTime(fAt(el), now); o.frequency.exponentialRampToValueAtTime(fAt(dur), tS + dur);
+          const K = 64, curve = new Float32Array(K);
+          for (let i = 0; i < K; i++) curve[i] = 0.22 * Math.pow(Math.sin(Math.PI * (el + (dur - el) * i / (K - 1)) / dur), 2);
+          gg.gain.setValueCurveAtTime(curve, now, dur - el);
+          o.connect(gg); o.start(now); o.stop(Math.min(end, tS + dur)); srcs.push(o);
+        };
+        sched.push((b0, b1) => {
+          const s = first ? b0 - N * T : b0; first = false;
+          for (let k = Math.ceil(s / T - 1e-7); k * T < b1 - 1e-7; k++) sweep(k * T);
+        });
+      }
+      const R = S.drone;
+      if (R && R.notes && R.notes.length) {
+        const g = bus(0), lp = filter('lowpass', 600, 2, g), l = ctx.createOscillator(), lg = gain(400, lp.frequency);
+        l.frequency.value = R.motion || 0; l.connect(lg); l.start(t0); srcs.push(l);
+        g.gain.setValueAtTime(0, t0); g.gain.linearRampToValueAtTime((R.vol == null ? 0.4 : R.vol) * 0.5 / R.notes.length, t0 + 2);
+        const amt = R.amounts && R.amounts.length === R.notes.length ? R.amounts : R.notes.map(() => 1), asum = amt.reduce((a, b) => a + b, 0) || 1;
+        R.notes.forEach((n, i) => { const ng = gain(amt[i] / asum * R.notes.length, lp); for (const s of [-1, 1]) { const o = ctx.createOscillator(); o.setPeriodicWave(waveOf(R.tone)); o.frequency.value = hz(n); o.detune.value = s * (R.detune || 0); o.connect(ng); o.start(t0); srcs.push(o); } });
+      }
+      const Z = S.noise;
+      if (Z && Z.bands && Z.bands.length) {   // noise through a band for each color: [middle (Hz), amount]; Motion sweeps them up and down an octave
+        const g = bus(0), s = ctx.createBufferSource(), l = ctx.createOscillator(), lg = gain(1200), sum = Z.bands.reduce((a, b) => a + b[1], 0) || 1;
+        s.buffer = noise; s.loop = true;
+        for (const [f, amt] of Z.bands) { const bp = filter('bandpass', Math.min(f, sr / 2 - 100), 3, gain(amt / sum * 3, g)); s.connect(bp); lg.connect(bp.detune); }
+        l.frequency.value = Z.motion || 0; l.connect(lg);
+        g.gain.setValueAtTime(0, t0); g.gain.linearRampToValueAtTime(Z.vol == null ? 0.3 : Z.vol, t0 + 0.5);
+        s.start(t0); l.start(t0); srcs.push(s, l);
+      }
+      const Y = S.byte;
+      if (Y && Y.f) {   // bytebeat: a formula of t (the sample number), 8 bits per sample; one loop long
+        let fn = null;
+        try { fn = new Function('t', 'with (Math) { return (' + Y.f + '); }'); } catch (e) { console.warn('Bytebeat: ' + e.message); }
+        if (fn) {
+          const rate = Math.min(48000, Math.max(3000, Y.rate || 8000)), n = Math.max(1, Math.floor(Math.min(60, loop * spb) * rate)),
+            buf = ctx.createBuffer(1, n, rate), a = buf.getChannelData(0);
+          try { for (let t = 0; t < n; t++) a[t] = ((fn(t) & 255) / 128 - 1); } catch (e) { console.warn('Bytebeat: ' + e.message); }
+          const s = ctx.createBufferSource(); s.buffer = buf; s.loop = true; s.connect(bus(Y.vol));
+          s.start(t0, (from * spb) % (n / rate)); srcs.push(s);
+        }
+      }
+      const Q = S.glitch;
+      if (Q && Q.steps && Q.steps.length) {   // the busiest sixteenths of the phrase stutter: [sixteenth, chops]; depth is how far each chop cuts the sound
+        const P = Math.max(1, Q.len || loop * 4), low = 1 - Math.min(1, Math.max(0, Q.depth == null ? 1 : Q.depth)), when = new Map(Q.steps.map(x => [x[0], x[1]]));
+        sched.push((b0, b1) => {
+          for (let i = idx(b0, 4); i < idx(b1, 4); i++) {
+            const n = when.get(i % P);
+            if (!n) continue;
+            const t = at(i / 4), q = spb / 4;
+            if (t < ctx.currentTime || t >= end) continue;
+            for (let j = 0; j < n; j++) gate.gain.setValueAtTime(j % 2 ? low : 1, t + q * j / n);
+            gate.gain.setValueAtTime(1, t + q);
+          }
+        });
+      }
+
+      // scheduling, a beat at a time
+      let done = from, timer = 0;
+      const pump = until => {
+        while (done < until - 1e-9) {
+          const b1 = Math.min(until, Math.floor(done + 1e-9) + 1);
+          for (const f of sched) f(done, b1);
+          done = b1;
+        }
+      };
+      if (live) {
+        const tick = () => pump(from + (ctx.currentTime - t0 + 0.3) / spb);
+        tick(); timer = setInterval(tick, 40);
+      } else {
+        pump(from + seconds / spb);
+        for (const s of srcs) try { s.stop(end); } catch (e) {}
+      }
+      return {
+        t0, from, spb,
+        stop() {
+          clearInterval(timer);
+          const n = ctx.currentTime;
+          master.gain.cancelScheduledValues(n); master.gain.setValueAtTime(master.gain.value, n); master.gain.linearRampToValueAtTime(0, n + 0.05);
+          for (const s of srcs) try { s.stop(n + 0.06); } catch (e) {}
+          setTimeout(() => master.disconnect(), 300);
+        }
+      };
+    }
+    return { S, play };
+  });
+    const BASE = '🌎🌍🌏🤩🚀';
+    // the piece's settings (scale: blues)
+    const T = { seed: 47181, tempo: 62, bars: 4, volume: 0.5,
+                fx: { echo: 0.27, echoTime: 1.5, reverb: 0.39, size: 4.9, drive: 0, filter: 18000, crush: 16 },
+                scale: [0, 3, 5, 6, 7, 10], notes: 10, len: 0.5, oct: -1, melVol: 0.36, bassOct: -1, bassVol: 1, noiseMotion: 0.28, noiseVol: 0.1 };
+    const EMOJI_FONT = '"Apple Color Emoji", "Segoe UI Emoji", "Noto Color Emoji", "Twemoji Mozilla", sans-serif';
+    const NAMES12 = ['C', 'C#', 'D', 'D#', 'E', 'F', 'F#', 'G', 'G#', 'A', 'A#', 'B'];
+    const noteName = m => NAMES12[(m % 12 + 12) % 12] + (Math.floor(m / 12) - 1);
+    const clamp = (v, a, b) => Math.min(b, Math.max(a, v));
+    const r3 = x => +(+x).toFixed(3);
+    const isEmoji = g => /\p{Extended_Pictographic}|\p{Regional_Indicator}/u.test(g);
+    const graphemes = t => window.Intl && Intl.Segmenter ? [...new Intl.Segmenter().segment(t)].map(s => s.segment) : Array.from(t);
+    const hex = (r, g, b) => '#' + [r, g, b].map(v => Math.round(v).toString(16).padStart(2, '0')).join('');
+    function hsl(c) {
+      const r = parseInt(c.slice(1, 3), 16) / 255, g = parseInt(c.slice(3, 5), 16) / 255, b = parseInt(c.slice(5, 7), 16) / 255;
+      const mx = Math.max(r, g, b), mn = Math.min(r, g, b), l = (mx + mn) / 2, d = mx - mn;
+      if (!d) return { h: 0, s: 0, l };
+      const s = d / (1 - Math.abs(2 * l - 1));
+      const h = mx === r ? ((g - b) / d + 6) % 6 : mx === g ? (b - r) / d + 2 : (r - g) / d + 4;
+      return { h: h * 60, s, l };
+    }
+    const AC = document.createElement('canvas'); AC.width = AC.height = 80;
+    const ac = AC.getContext('2d', { willReadFrequently: true });
+    // the emoji drawn small; its pixels grouped into up to 12 distinct colors, with their share of the area and centre
+    // (the five as read when the piece was made, so it sounds the same on every computer)
+    const colorCache = {"🌎":[{"c":"#2c58bf","w":0.3748,"x":0.442,"y":0.479},{"c":"#438bd3","w":0.148,"x":0.347,"y":0.444},{"c":"#263474","w":0.1735,"x":0.727,"y":0.561},{"c":"#edfb9f","w":0.0441,"x":0.333,"y":0.278},{"c":"#9ac273","w":0.0768,"x":0.483,"y":0.335},{"c":"#93992e","w":0.0484,"x":0.632,"y":0.612},{"c":"#454619","w":0.0092,"x":0.839,"y":0.426},{"c":"#b3ebb7","w":0.0248,"x":0.401,"y":0.344},{"c":"#69836f","w":0.0252,"x":0.567,"y":0.331},{"c":"#b6bf4f","w":0.018,"x":0.469,"y":0.406},{"c":"#77a2ab","w":0.0435,"x":0.462,"y":0.249},{"c":"#7c711c","w":0.0137,"x":0.696,"y":0.624}],"🌍":[{"c":"#2b59c0","w":0.2927,"x":0.385,"y":0.516},{"c":"#263475","w":0.1409,"x":0.713,"y":0.646},{"c":"#f9fec9","w":0.0623,"x":0.392,"y":0.376},{"c":"#c3c34e","w":0.1021,"x":0.537,"y":0.448},{"c":"#3b3a0e","w":0.0268,"x":0.807,"y":0.289},{"c":"#99c27d","w":0.0701,"x":0.506,"y":0.406},{"c":"#4386d0","w":0.1168,"x":0.316,"y":0.378},{"c":"#e5f489","w":0.033,"x":0.531,"y":0.365},{"c":"#666721","w":0.0235,"x":0.719,"y":0.223},{"c":"#b4e9b7","w":0.0339,"x":0.385,"y":0.414},{"c":"#9b9731","w":0.0581,"x":0.667,"y":0.342},{"c":"#577287","w":0.0398,"x":0.569,"y":0.366}],"🌏":[{"c":"#2c56bc","w":0.3359,"x":0.478,"y":0.542},{"c":"#263473","w":0.174,"x":0.73,"y":0.559},{"c":"#f1fdb2","w":0.0444,"x":0.334,"y":0.316},{"c":"#448ad1","w":0.0953,"x":0.367,"y":0.474},{"c":"#baf1b1","w":0.0464,"x":0.421,"y":0.368},{"c":"#f1f27c","w":0.0741,"x":0.322,"y":0.267},{"c":"#9a8f35","w":0.0457,"x":0.581,"y":0.444},{"c":"#bcc84b","w":0.0588,"x":0.401,"y":0.229},{"c":"#a3bf80","w":0.0369,"x":0.452,"y":0.291},{"c":"#617a85","w":0.0467,"x":0.54,"y":0.375},{"c":"#625a20","w":0.0199,"x":0.697,"y":0.554},{"c":"#7fb8bb","w":0.0219,"x":0.381,"y":0.406}],"🤩":[{"c":"#ab660b","w":0.181,"x":0.498,"y":0.569},{"c":"#fbfad7","w":0.2095,"x":0.496,"y":0.286},{"c":"#e39612","w":0.2612,"x":0.495,"y":0.533},{"c":"#f9d335","w":0.1341,"x":0.498,"y":0.388},{"c":"#6f350d","w":0.038,"x":0.517,"y":0.459},{"c":"#f8e489","w":0.0591,"x":0.493,"y":0.262},{"c":"#cfcdcc","w":0.0233,"x":0.493,"y":0.561},{"c":"#e1af40","w":0.0624,"x":0.507,"y":0.322},{"c":"#84552b","w":0.0225,"x":0.47,"y":0.472},{"c":"#a89685","w":0.0089,"x":0.492,"y":0.564}],"🚀":[{"c":"#f11307","w":0.1601,"x":0.446,"y":0.564},{"c":"#0d0f15","w":0.0468,"x":0.572,"y":0.344},{"c":"#fcf162","w":0.0627,"x":0.285,"y":0.677},{"c":"#a0a2a3","w":0.121,"x":0.646,"y":0.314},{"c":"#20405e","w":0.0765,"x":0.603,"y":0.457},{"c":"#5a0a0b","w":0.0462,"x":0.434,"y":0.564},{"c":"#f69d0e","w":0.1139,"x":0.249,"y":0.646},{"c":"#4784b5","w":0.0759,"x":0.53,"y":0.383},{"c":"#d8e3dd","w":0.0781,"x":0.683,"y":0.304},{"c":"#85b8df","w":0.0704,"x":0.606,"y":0.331},{"c":"#5b5e61","w":0.0792,"x":0.615,"y":0.416},{"c":"#b21d10","w":0.0693,"x":0.439,"y":0.441}]};
+    function colorsOf(e) {
+      if (colorCache[e]) return colorCache[e];
+      const c = ac;
+      c.clearRect(0, 0, 80, 80);
+      c.font = '64px ' + EMOJI_FONT; c.textAlign = 'center'; c.textBaseline = 'middle';
+      c.fillText(e, 40, 44);
+      const d = c.getImageData(0, 0, 80, 80).data, bins = new Map();
+      for (let i = 0; i < d.length; i += 4) {
+        if (d[i + 3] < 160) continue;
+        const key = (d[i] >> 4) << 8 | (d[i + 1] >> 4) << 4 | d[i + 2] >> 4, p = i / 4;
+        let b = bins.get(key);
+        if (!b) bins.set(key, b = { n: 0, r: 0, g: 0, b: 0, x: 0, y: 0 });
+        b.n++; b.r += d[i]; b.g += d[i + 1]; b.b += d[i + 2]; b.x += p % 80; b.y += Math.floor(p / 80);
+      }
+      const list = [...bins.values()].sort((a, b) => b.n - a.n || a.r - b.r), picks = [];
+      for (const b of list) {
+        const col = [b.r / b.n, b.g / b.n, b.b / b.n];
+        if (picks.length < 12 && picks.every(p => Math.hypot(p.c[0] - col[0], p.c[1] - col[1], p.c[2] - col[2]) > 60)) picks.push({ c: col, n: 0, r: 0, g: 0, b: 0, x: 0, y: 0 });
+      }
+      let total = 0;
+      for (const b of list) {
+        const col = [b.r / b.n, b.g / b.n, b.b / b.n];
+        let best = null, bd = Infinity;
+        for (const p of picks) { const dd = Math.hypot(p.c[0] - col[0], p.c[1] - col[1], p.c[2] - col[2]); if (dd < bd) { bd = dd; best = p; } }
+        if (!best) continue;
+        best.n += b.n; best.r += b.r; best.g += b.g; best.b += b.b; best.x += b.x; best.y += b.y; total += b.n;
+      }
+      const out = picks.filter(p => p.n / total > 0.005).map(p => ({ c: hex(p.r / p.n, p.g / p.n, p.b / p.n), w: +(p.n / total).toFixed(4), x: +(p.x / p.n / 80).toFixed(3), y: +(p.y / p.n / 80).toFixed(3) }));
+      return colorCache[e] = out;
+    }
+    // hue -> note on Scriabin's circle: red C, orange G, yellow D, green A … (each 30° a fifth up)
+    const huePc = h => (Math.round(h / 30) % 12) * 7 % 12;
+    function snap(m, root, sc) {
+      if (!sc) return m;
+      for (let k = 0; k < 7; k++) for (const s of [-k, k]) if (sc.includes(((m + s - root) % 12 + 12) % 12)) return m + s;
+      return m;
+    }
+    // the emoji as a picture: every separate patch of one color (a shape), with its size, centre and left and right edges
+    const blobCache = {"🌎":[{"c":"#2c58bf","w":0.2044,"x0":0.1,"x1":0.55,"cx":0.304,"cy":0.609},{"c":"#263474","w":0.171,"x0":0.375,"x1":0.9,"cx":0.734,"cy":0.571},{"c":"#438bd3","w":0.1542,"x0":0.175,"x1":0.575,"cx":0.361,"cy":0.465},{"c":"#2c58bf","w":0.1285,"x0":0.55,"x1":0.775,"cx":0.667,"cy":0.327},{"c":"#93992e","w":0.045,"x0":0.55,"x1":0.725,"cx":0.638,"cy":0.617},{"c":"#edfb9f","w":0.0398,"x0":0.25,"x1":0.425,"cx":0.331,"cy":0.281},{"c":"#9ac273","w":0.0334,"x0":0.35,"x1":0.575,"cx":0.467,"cy":0.2},{"c":"#9ac273","w":0.0296,"x0":0.5,"x1":0.625,"cx":0.565,"cy":0.532},{"c":"#77a2ab","w":0.018,"x0":0.375,"x1":0.6,"cx":0.498,"cy":0.111},{"c":"#b3ebb7","w":0.0154,"x0":0.375,"x1":0.5,"cx":0.44,"cy":0.298},{"c":"#454619","w":0.0129,"x0":0.85,"x1":0.9,"cx":0.872,"cy":0.405},{"c":"#7c711c","w":0.0103,"x0":0.675,"x1":0.775,"cx":0.722,"cy":0.609},{"c":"#b6bf4f","w":0.0077,"x0":0.275,"x1":0.35,"cx":0.317,"cy":0.163},{"c":"#b3ebb7","w":0.0077,"x0":0.325,"x1":0.425,"cx":0.371,"cy":0.4},{"c":"#69836f","w":0.0077,"x0":0.55,"x1":0.65,"cx":0.6,"cy":0.212},{"c":"#77a2ab","w":0.0064,"x0":0.4,"x1":0.5,"cx":0.458,"cy":0.342},{"c":"#9ac273","w":0.0051,"x0":0.25,"x1":0.3,"cx":0.281,"cy":0.181},{"c":"#2c58bf","w":0.0051,"x0":0.375,"x1":0.475,"cx":0.425,"cy":0.087},{"c":"#b6bf4f","w":0.0051,"x0":0.55,"x1":0.6,"cx":0.581,"cy":0.631},{"c":"#77a2ab","w":0.0039,"x0":0.25,"x1":0.275,"cx":0.263,"cy":0.212},{"c":"#2c58bf","w":0.0039,"x0":0.425,"x1":0.5,"cx":0.463,"cy":0.163},{"c":"#69836f","w":0.0039,"x0":0.6,"x1":0.65,"cx":0.621,"cy":0.104}],"🌍":[{"c":"#2b59c0","w":0.2003,"x0":0.1,"x1":0.675,"cx":0.326,"cy":0.59},{"c":"#263475","w":0.1463,"x0":0.375,"x1":0.9,"cx":0.728,"cy":0.648},{"c":"#4386d0","w":0.1065,"x0":0.2,"x1":0.475,"cx":0.303,"cy":0.428},{"c":"#f9fec9","w":0.0591,"x0":0.275,"x1":0.525,"cx":0.403,"cy":0.384},{"c":"#99c27d","w":0.0321,"x0":0.45,"x1":0.625,"cx":0.546,"cy":0.517},{"c":"#9b9731","w":0.0321,"x0":0.55,"x1":0.775,"cx":0.686,"cy":0.238},{"c":"#c3c34e","w":0.0282,"x0":0.475,"x1":0.625,"cx":0.543,"cy":0.626},{"c":"#b4e9b7","w":0.027,"x0":0.25,"x1":0.525,"cx":0.395,"cy":0.474},{"c":"#666721","w":0.027,"x0":0.6,"x1":0.825,"cx":0.736,"cy":0.234},{"c":"#2b59c0","w":0.0244,"x0":0.65,"x1":0.775,"cx":0.716,"cy":0.528},{"c":"#2b59c0","w":0.0231,"x0":0.375,"x1":0.625,"cx":0.49,"cy":0.106},{"c":"#e5f489","w":0.0231,"x0":0.5,"x1":0.625,"cx":0.561,"cy":0.394},{"c":"#3b3a0e","w":0.0231,"x0":0.775,"x1":0.875,"cx":0.833,"cy":0.318},{"c":"#c3c34e","w":0.0218,"x0":0.575,"x1":0.725,"cx":0.664,"cy":0.342},{"c":"#4386d0","w":0.0193,"x0":0.375,"x1":0.55,"cx":0.469,"cy":0.287},{"c":"#c3c34e","w":0.0141,"x0":0.5,"x1":0.65,"cx":0.576,"cy":0.21},{"c":"#c3c34e","w":0.0103,"x0":0.125,"x1":0.175,"cx":0.153,"cy":0.594},{"c":"#99c27d","w":0.0103,"x0":0.45,"x1":0.575,"cx":0.522,"cy":0.253},{"c":"#4386d0","w":0.0064,"x0":0.275,"x1":0.375,"cx":0.328,"cy":0.128},{"c":"#b4e9b7","w":0.0064,"x0":0.325,"x1":0.375,"cx":0.348,"cy":0.292},{"c":"#4386d0","w":0.0064,"x0":0.375,"x1":0.45,"cx":0.417,"cy":0.173},{"c":"#577287","w":0.0064,"x0":0.575,"x1":0.65,"cx":0.608,"cy":0.253},{"c":"#9b9731","w":0.0064,"x0":0.6,"x1":0.65,"cx":0.628,"cy":0.603},{"c":"#c3c34e","w":0.0064,"x0":0.6,"x1":0.675,"cx":0.637,"cy":0.508},{"c":"#99c27d","w":0.0051,"x0":0.375,"x1":0.45,"cx":0.406,"cy":0.206},{"c":"#577287","w":0.0051,"x0":0.5,"x1":0.575,"cx":0.531,"cy":0.119},{"c":"#99c27d","w":0.0051,"x0":0.575,"x1":0.65,"cx":0.613,"cy":0.35},{"c":"#9b9731","w":0.0051,"x0":0.65,"x1":0.725,"cx":0.688,"cy":0.475},{"c":"#577287","w":0.0051,"x0":0.675,"x1":0.725,"cx":0.7,"cy":0.263},{"c":"#577287","w":0.0039,"x0":0.175,"x1":0.2,"cx":0.188,"cy":0.588},{"c":"#99c27d","w":0.0039,"x0":0.45,"x1":0.5,"cx":0.471,"cy":0.171},{"c":"#c3c34e","w":0.0039,"x0":0.6,"x1":0.65,"cx":0.629,"cy":0.429}],"🌏":[{"c":"#2c56bc","w":0.2888,"x0":0.15,"x1":0.775,"cx":0.494,"cy":0.573},{"c":"#263473","w":0.1707,"x0":0.375,"x1":0.9,"cx":0.75,"cy":0.565},{"c":"#448ad1","w":0.0809,"x0":0.175,"x1":0.475,"cx":0.328,"cy":0.509},{"c":"#f1f27c","w":0.0591,"x0":0.125,"x1":0.575,"cx":0.342,"cy":0.258},{"c":"#f1fdb2","w":0.0526,"x0":0.225,"x1":0.5,"cx":0.345,"cy":0.316},{"c":"#baf1b1","w":0.0321,"x0":0.35,"x1":0.525,"cx":0.45,"cy":0.37},{"c":"#bcc84b","w":0.0282,"x0":0.175,"x1":0.525,"cx":0.343,"cy":0.176},{"c":"#9a8f35","w":0.027,"x0":0.525,"x1":0.7,"cx":0.616,"cy":0.661},{"c":"#448ad1","w":0.0231,"x0":0.45,"x1":0.6,"cx":0.529,"cy":0.446},{"c":"#bcc84b","w":0.0205,"x0":0.475,"x1":0.65,"cx":0.572,"cy":0.219},{"c":"#9a8f35","w":0.0141,"x0":0.525,"x1":0.675,"cx":0.613,"cy":0.176},{"c":"#625a20","w":0.0141,"x0":0.65,"x1":0.75,"cx":0.706,"cy":0.683},{"c":"#a3bf80","w":0.0103,"x0":0.425,"x1":0.525,"cx":0.475,"cy":0.125},{"c":"#617a85","w":0.0103,"x0":0.55,"x1":0.7,"cx":0.631,"cy":0.131},{"c":"#bcc84b","w":0.0077,"x0":0.1,"x1":0.15,"cx":0.125,"cy":0.487},{"c":"#a3bf80","w":0.0077,"x0":0.525,"x1":0.575,"cx":0.554,"cy":0.333},{"c":"#617a85","w":0.0064,"x0":0.15,"x1":0.2,"cx":0.173,"cy":0.642},{"c":"#7fb8bb","w":0.0064,"x0":0.4,"x1":0.475,"cx":0.438,"cy":0.508},{"c":"#2c56bc","w":0.0064,"x0":0.5,"x1":0.625,"cx":0.563,"cy":0.087},{"c":"#617a85","w":0.0051,"x0":0.325,"x1":0.425,"cx":0.375,"cy":0.113},{"c":"#448ad1","w":0.0039,"x0":0.15,"x1":0.175,"cx":0.163,"cy":0.463},{"c":"#a3bf80","w":0.0039,"x0":0.175,"x1":0.225,"cx":0.196,"cy":0.271},{"c":"#baf1b1","w":0.0039,"x0":0.3,"x1":0.35,"cx":0.321,"cy":0.396},{"c":"#2c56bc","w":0.0039,"x0":0.375,"x1":0.45,"cx":0.412,"cy":0.087},{"c":"#a3bf80","w":0.0039,"x0":0.45,"x1":0.525,"cx":0.487,"cy":0.188},{"c":"#7fb8bb","w":0.0039,"x0":0.475,"x1":0.525,"cx":0.496,"cy":0.396},{"c":"#617a85","w":0.0039,"x0":0.575,"x1":0.65,"cx":0.613,"cy":0.713},{"c":"#617a85","w":0.0039,"x0":0.65,"x1":0.7,"cx":0.679,"cy":0.304},{"c":"#617a85","w":0.0039,"x0":0.65,"x1":0.725,"cx":0.688,"cy":0.537},{"c":"#263473","w":0.0039,"x0":0.7,"x1":0.75,"cx":0.721,"cy":0.171}],"🤩":[{"c":"#e39612","w":0.1925,"x0":0.15,"x1":0.875,"cx":0.513,"cy":0.615},{"c":"#ab660b","w":0.0753,"x0":0.3,"x1":0.7,"cx":0.5,"cy":0.66},{"c":"#fbfad7","w":0.055,"x0":0.575,"x1":0.825,"cx":0.707,"cy":0.274},{"c":"#fbfad7","w":0.0521,"x0":0.175,"x1":0.425,"cx":0.292,"cy":0.278},{"c":"#f9d335","w":0.0478,"x0":0.4,"x1":0.6,"cx":0.5,"cy":0.415},{"c":"#fbfad7","w":0.0449,"x0":0.35,"x1":0.65,"cx":0.503,"cy":0.167},{"c":"#fbfad7","w":0.0318,"x0":0.35,"x1":0.65,"cx":0.5,"cy":0.574},{"c":"#f9d335","w":0.0217,"x0":0.225,"x1":0.425,"cx":0.321,"cy":0.386},{"c":"#f9d335","w":0.0217,"x0":0.575,"x1":0.775,"cx":0.679,"cy":0.386},{"c":"#f8e489","w":0.0145,"x0":0.325,"x1":0.45,"cx":0.398,"cy":0.23},{"c":"#e39612","w":0.0145,"x0":0.3,"x1":0.475,"cx":0.4,"cy":0.417},{"c":"#e39612","w":0.0145,"x0":0.525,"x1":0.7,"cx":0.6,"cy":0.417},{"c":"#f9d335","w":0.013,"x0":0.4,"x1":0.6,"cx":0.501,"cy":0.11},{"c":"#f8e489","w":0.013,"x0":0.55,"x1":0.65,"cx":0.596,"cy":0.229},{"c":"#84552b","w":0.0087,"x0":0.25,"x1":0.325,"cx":0.292,"cy":0.475},{"c":"#cfcdcc","w":0.0087,"x0":0.275,"x1":0.375,"cx":0.325,"cy":0.563},{"c":"#ab660b","w":0.0072,"x0":0.375,"x1":0.475,"cx":0.417,"cy":0.458},{"c":"#a89685","w":0.0072,"x0":0.425,"x1":0.55,"cx":0.487,"cy":0.613},{"c":"#e1af40","w":0.0072,"x0":0.7,"x1":0.775,"cx":0.733,"cy":0.443},{"c":"#f8e489","w":0.0058,"x0":0.225,"x1":0.325,"cx":0.275,"cy":0.362},{"c":"#e39612","w":0.0058,"x0":0.275,"x1":0.35,"cx":0.313,"cy":0.144},{"c":"#6f350d","w":0.0058,"x0":0.45,"x1":0.55,"cx":0.5,"cy":0.537},{"c":"#84552b","w":0.0058,"x0":0.55,"x1":0.65,"cx":0.6,"cy":0.537},{"c":"#e39612","w":0.0058,"x0":0.65,"x1":0.725,"cx":0.688,"cy":0.144},{"c":"#cfcdcc","w":0.0058,"x0":0.65,"x1":0.725,"cx":0.688,"cy":0.55},{"c":"#f8e489","w":0.0058,"x0":0.675,"x1":0.775,"cx":0.725,"cy":0.362},{"c":"#ab660b","w":0.0058,"x0":0.775,"x1":0.875,"cx":0.825,"cy":0.388},{"c":"#ab660b","w":0.0043,"x0":0.125,"x1":0.15,"cx":0.138,"cy":0.438},{"c":"#e39612","w":0.0043,"x0":0.25,"x1":0.3,"cx":0.271,"cy":0.446},{"c":"#f9d335","w":0.0043,"x0":0.325,"x1":0.4,"cx":0.362,"cy":0.487},{"c":"#84552b","w":0.0043,"x0":0.375,"x1":0.45,"cx":0.412,"cy":0.537},{"c":"#ab660b","w":0.0043,"x0":0.375,"x1":0.45,"cx":0.412,"cy":0.787}],"🚀":[{"c":"#f11307","w":0.0819,"x0":0.425,"x1":0.6,"cx":0.518,"cy":0.709},{"c":"#d8e3dd","w":0.0711,"x0":0.575,"x1":0.85,"cx":0.728,"cy":0.303},{"c":"#f11307","w":0.056,"x0":0.175,"x1":0.375,"cx":0.276,"cy":0.433},{"c":"#fcf162","w":0.0517,"x0":0.2,"x1":0.35,"cx":0.27,"cy":0.685},{"c":"#f69d0e","w":0.0474,"x0":0.1,"x1":0.3,"cx":0.201,"cy":0.532},{"c":"#4784b5","w":0.0474,"x0":0.4,"x1":0.55,"cx":0.476,"cy":0.415},{"c":"#f69d0e","w":0.0453,"x0":0.15,"x1":0.325,"cx":0.212,"cy":0.773},{"c":"#20405e","w":0.0388,"x0":0.5,"x1":0.7,"cx":0.597,"cy":0.543},{"c":"#a0a2a3","w":0.0345,"x0":0.625,"x1":0.8,"cx":0.708,"cy":0.397},{"c":"#85b8df","w":0.0323,"x0":0.375,"x1":0.575,"cx":0.487,"cy":0.478},{"c":"#85b8df","w":0.0323,"x0":0.725,"x1":0.875,"cx":0.802,"cy":0.136},{"c":"#a0a2a3","w":0.028,"x0":0.625,"x1":0.775,"cx":0.714,"cy":0.174},{"c":"#0d0f15","w":0.0259,"x0":0.575,"x1":0.7,"cx":0.646,"cy":0.256},{"c":"#5b5e61","w":0.0237,"x0":0.65,"x1":0.8,"cx":0.731,"cy":0.431},{"c":"#5a0a0b","w":0.0172,"x0":0.35,"x1":0.45,"cx":0.406,"cy":0.625},{"c":"#f69d0e","w":0.0172,"x0":0.4,"x1":0.45,"cx":0.422,"cy":0.797},{"c":"#b21d10","w":0.0129,"x0":0.55,"x1":0.65,"cx":0.604,"cy":0.325},{"c":"#b21d10","w":0.0108,"x0":0.3,"x1":0.35,"cx":0.328,"cy":0.492},{"c":"#85b8df","w":0.0086,"x0":0.425,"x1":0.5,"cx":0.463,"cy":0.35},{"c":"#b21d10","w":0.0086,"x0":0.45,"x1":0.5,"cx":0.469,"cy":0.656},{"c":"#a0a2a3","w":0.0086,"x0":0.475,"x1":0.525,"cx":0.506,"cy":0.313},{"c":"#5b5e61","w":0.0086,"x0":0.8,"x1":0.85,"cx":0.825,"cy":0.313},{"c":"#20405e","w":0.0086,"x0":0.875,"x1":0.9,"cx":0.887,"cy":0.175},{"c":"#20405e","w":0.0065,"x0":0.325,"x1":0.375,"cx":0.346,"cy":0.579},{"c":"#5b5e61","w":0.0065,"x0":0.325,"x1":0.375,"cx":0.354,"cy":0.621},{"c":"#a0a2a3","w":0.0065,"x0":0.55,"x1":0.6,"cx":0.571,"cy":0.371},{"c":"#4784b5","w":0.0065,"x0":0.575,"x1":0.625,"cx":0.596,"cy":0.479},{"c":"#4784b5","w":0.0065,"x0":0.85,"x1":0.875,"cx":0.863,"cy":0.188},{"c":"#20405e","w":0.0065,"x0":0.85,"x1":0.875,"cx":0.863,"cy":0.263}]};
+    function blobsOf(e) {
+      if (blobCache[e]) return blobCache[e];
+      const pal = colorsOf(e), c = ac;
+      c.clearRect(0, 0, 80, 80);
+      c.font = '64px ' + EMOJI_FONT; c.textAlign = 'center'; c.textBaseline = 'middle';
+      c.fillText(e, 40, 44);
+      const d = c.getImageData(0, 0, 80, 80).data, S = 40, lab = new Int16Array(S * S).fill(-1);
+      const rgb = pal.map(p => [1, 3, 5].map(i => parseInt(p.c.slice(i, i + 2), 16)));
+      let total = 0;
+      for (let y = 0; y < S; y++) for (let x = 0; x < S; x++) {   // 2 × 2 pixels per cell, labelled with the nearest of the emoji's colors
+        let n = 0, r = 0, g = 0, b = 0;
+        for (const [dx, dy] of [[0, 0], [1, 0], [0, 1], [1, 1]]) { const i = ((2 * y + dy) * 80 + 2 * x + dx) * 4; if (d[i + 3] >= 160) { n++; r += d[i]; g += d[i + 1]; b += d[i + 2]; } }
+        if (n < 2 || !rgb.length) continue;
+        r /= n; g /= n; b /= n;
+        let best = 0, bd = Infinity;
+        rgb.forEach((p, k) => { const dd = (p[0] - r) ** 2 + (p[1] - g) ** 2 + (p[2] - b) ** 2; if (dd < bd) { bd = dd; best = k; } });
+        lab[y * S + x] = best; total++;
+      }
+      const seen = new Uint8Array(S * S), blobs = [];
+      for (let i = 0; i < S * S; i++) {
+        if (lab[i] < 0 || seen[i]) continue;
+        const k = lab[i], stack = [i];
+        seen[i] = 1;
+        let n = 0, sx = 0, sy = 0, x0 = S, x1 = 0;
+        while (stack.length) {
+          const j = stack.pop(), x = j % S, y = (j - x) / S;
+          n++; sx += x; sy += y; if (x < x0) x0 = x; if (x > x1) x1 = x;
+          for (const [nx, ny] of [[x - 1, y], [x + 1, y], [x, y - 1], [x, y + 1]]) {
+            if (nx < 0 || ny < 0 || nx >= S || ny >= S) continue;
+            const q = ny * S + nx;
+            if (!seen[q] && lab[q] === k) { seen[q] = 1; stack.push(q); }
+          }
+        }
+        if (n >= 3) blobs.push({ c: pal[k].c, w: +(n / total).toFixed(4), x0: +(x0 / S).toFixed(3), x1: +((x1 + 1) / S).toFixed(3), cx: +((sx / n + 0.5) / S).toFixed(3), cy: +((sy / n + 0.5) / S).toFixed(3) });
+      }
+      blobs.sort((a, b) => b.w - a.w || a.cx - b.cx);
+      return blobCache[e] = blobs.slice(0, 32);
+    }
+    // the phrase: each emoji in turn, read as drawn (a graphic score), two beats each; in sixteenths
+    function phrase(gs) {
+      const sc = T.scale, oct = T.oct, notes = [], n = gs.length, span = Math.max(4, Math.max(1, Math.round(16 * T.len)));
+      let root = 0;
+      const main = colorsOf(gs[0]).find(c => hsl(c.c).s >= 0.15);   // the key: the main color of the first emoji
+      if (main) root = huePc(hsl(main.c).h);
+      const pitchOf = (c, cy) => {
+        const { h, s, l } = hsl(c), pc = s < 0.15 ? root : huePc(h);
+        const o = clamp(3 + Math.floor(l * 2.99) + Math.round((0.5 - cy) * 2), 2, 6) + oct;
+        return snap(12 * (o + 1) + pc, root, sc);
+      };
+      const loud = (c, w, maxw) => +(0.3 + 0.35 * hsl(c).s + 0.35 * Math.sqrt(w / maxw)).toFixed(2);
+      const panAt = i => n > 1 ? -0.8 + 1.6 * i / (n - 1) : 0;
+      let t = 0;
+      gs.forEach((e, k) => {
+        const base = panAt(k), pan = x => +clamp(base + (x - 0.5) * 0.6, -1, 1).toFixed(2);
+        const bs = blobsOf(e).slice(0, T.notes);
+        if (bs.length) {
+          const maxw = Math.max(...bs.map(b => b.w)), X0 = Math.min(...bs.map(b => b.x0)), W = Math.max(0.01, Math.max(...bs.map(b => b.x1)) - X0);
+          for (const b of bs) {
+            const a = Math.round((b.x0 - X0) / W * (span - 1)), z = Math.max(a + 1, Math.round((b.x1 - X0) / W * span));
+            notes.push({ t: t + a, d16: z - a, m: pitchOf(b.c, b.cy), v: loud(b.c, b.w, maxw), c: b.c, p: pan(b.cx), s: e, k });
+          }
+        }
+        t += span;
+      });
+      notes.sort((a, b) => a.t - b.t || a.m - b.m);
+      return { notes, len: Math.max(4, Math.ceil(t / 16) * 4), root };
+    }
+    // a tone made from the emoji's colors ('light': lightness the harmonic; 'dark': only the lower harmonics)
+    function toneOf(g, by) {
+      const w = new Array(16).fill(0), cols = colorsOf(g).slice(0, 12);
+      if (!cols.length) return { w: [1], a: 0.01, d: 0.3, s: 0.5, r: 0.2, n: 0 };
+      for (const c of cols) {
+        const { s: sat, l } = hsl(c.c);
+        w[by === 'dark' ? Math.round(l * 7) : Math.round(l * 15)] += Math.sqrt(c.w) * (0.4 + 0.6 * sat);
+      }
+      const main = cols[0], m = hsl(main.c), sum = cols.reduce((x, c) => x + c.w, 0) || 1;
+      const a = 0.002 + 0.2 * main.y * main.y, d = 0.08 + 1.2 * m.l, s = 0.8 * cols.reduce((x, c) => x + hsl(c.c).s * c.w, 0) / sum,
+            r = 0.04 + 0.5 * (1 - m.s), n = 0.6 * cols.filter(c => hsl(c.c).s < 0.15).reduce((x, c) => x + c.w, 0) / sum;
+      const top = Math.max(...w) || 1;
+      w[0] = Math.max(w[0], 0.35 * top);   // keep the fundamental, so every note has its pitch
+      const out = w.map(x => +(x / top).toFixed(2));
+      while (out.length > 1 && !out[out.length - 1]) out.pop();
+      return { w: out, a: r3(a), d: r3(d), s: r3(s), r: r3(r), n: r3(n) };
+    }
+    function blend(ts) {
+      const L = Math.max(...ts.map(t => t.w.length)), w = Array.from({ length: L }, (_, i) => ts.reduce((x, t) => x + (t.w[i] || 0), 0) / ts.length);
+      const top = Math.max(...w) || 1, avg = k => r3(ts.reduce((x, t) => x + t[k], 0) / ts.length);
+      return { w: w.map(x => +(x / top).toFixed(2)), a: avg('a'), d: avg('d'), s: avg('s'), r: avg('r'), n: avg('n') };
+    }
+    // the score, as Emojitune writes it
+    function score(obj) {
+      const gs = graphemes(obj), ph = phrase(gs), chars = [...new Set(gs)];
+      const S = { object: obj, seed: T.seed, tempo: T.tempo, bars: T.bars, volume: T.volume, fx: T.fx };
+      const ss = [...new Set(ph.notes.map(n => n.s))];
+      S.melody = { vol: T.melVol, len: ph.len, tones: Object.fromEntries(ss.map(c => [c, toneOf(c, 'light')])),
+        notes: ph.notes.map(n => Object.assign({ t: n.t / 4, d: n.d16 / 4, n: noteName(n.m), v: n.v, c: n.c }, n.p ? { p: n.p } : {}, { s: n.s, k: n.k })) };
+      // the bass: the lowest note at each start in the phrase, held until the next
+      const low = new Map();
+      for (const n of ph.notes) if (!low.has(n.t) || low.get(n.t).m > n.m) low.set(n.t, n);
+      const ons = [...low.values()].sort((a, b) => a.t - b.t), L16 = ph.len * 4, pc = m => ((m % 12) + 12) % 12;
+      const bass = ons.map((n, i) => ({ t: n.t / 4, d: Math.max(1, (i + 1 < ons.length ? ons[i + 1].t : L16) - n.t) / 4, n: noteName(36 + 12 * T.bassOct + pc(n.m)), v: r3(clamp(n.v, 0.4, 1)) }));
+      if (!bass.length) bass.push({ t: 0, d: ph.len, n: noteName(36 + 12 * T.bassOct + ph.root), v: 0.7 });
+      S.bass = { tone: blend(chars.map(g => toneOf(g, 'dark'))), len: ph.len, notes: bass, vol: T.bassVol };
+      // noise through a band for each color: light colors high, dark ones low
+      const m = new Map();
+      for (const g of chars) for (const c of colorsOf(g).slice(0, 6)) { const h = hsl(c.c), f = Math.round(150 * Math.pow(2, h.l * 6 + h.s)); m.set(f, (m.get(f) || 0) + c.w); }
+      const bands = [...m].sort((x, y) => y[1] - x[1]).slice(0, 6).map(([f, a]) => [f, r3(a)]);
+      S.noise = { bands: bands.length ? bands : [[800, 1]], motion: T.noiseMotion, vol: T.noiseVol };
+      return S;
+    }
+
+    // playing: from the first touch, click or key (browsers allow sound only then)
+    let obj = BASE, ctx = null, out = null, playing = null, again = 0, level = 1;
+    function restart() {
+      again = 0;
+      if (!ctx) return;
+      const old = playing, b = old ? Math.max(0, old.from + (ctx.currentTime - old.t0) / old.spb) : 0;
+      try { playing = emojitune(score(obj)).play(ctx, out, b); } catch (err) { console.error(err); playing = old; return; }
+      if (old) old.stop();
+    }
+    const soon = () => { if (!again) again = setTimeout(restart, 60); };   // (several at once: one restart)
+    function start() {
+      if (!ctx) {
+        const A = window.AudioContext || window.webkitAudioContext;
+        if (!A) return;
+        ctx = new A();
+        out = ctx.createGain(); out.gain.value = level; out.connect(ctx.destination);
+        restart();
+      }
+      if (ctx.state !== 'running') ctx.resume();
+    }
+    for (const ev of ['pointerdown', 'touchend', 'keydown']) window.addEventListener(ev, start, true);
+    return {
+      // an emoji the hero has run into: added on, if it's new
+      hear(text) {
+        let add = '';
+        const have = new Set(graphemes(obj));
+        for (const g of graphemes(text || '')) if (isEmoji(g) && !have.has(g) && !add.includes(g)) add += g;
+        if (!add) return;
+        obj += add;
+        soon();
+      },
+      // a new part: back to the five
+      reset() { if (obj !== BASE) { obj = BASE; soon(); } },
+      volume(v) { level = v; if (out) out.gain.setTargetAtTime(v, ctx.currentTime, 0.02); },
+      score: () => score(obj)
+    };
+  })();
+
+  // the volume: a button, and a slider standing up above it
+  {
+    const btn = document.getElementById('volBtn'), pop = document.getElementById('volPop'), sl = document.getElementById('volSlider');
+    btn.addEventListener('click', () => { btn.classList.toggle('on', pop.classList.toggle('on')); btn.blur(); });
+    sl.addEventListener('input', () => {
+      const v = +sl.value;
+      tune.volume(v / 100);
+      btn.textContent = v <= 0 ? '🔇' : v < 34 ? '🔈' : v < 67 ? '🔉' : '🔊';
+    });
+  }
+
   // ---- Controls ----
   // Directions: W A S D, plus Q E Z C for diagonals (or the touch joystick).
   // Action: left mouse button or Space (or the touch action button):
@@ -1030,7 +1525,7 @@
   // Left mouse button (or a tap on the panel) = action
   const pointerActions = new Set();
   window.addEventListener('pointerdown', e => {
-    if (e.target.closest && e.target.closest('#touch, #fullBtn, #helpBtn, #about, #ctrlBtn, #controls, #mapBtn, #autoBtn, #autoPick, #zoomBar, #viewBar, #mapTog')) return;
+    if (e.target.closest && e.target.closest('#touch, #fullBtn, #volBar, #helpBtn, #about, #ctrlBtn, #controls, #mapBtn, #autoBtn, #autoPick, #zoomBar, #viewBar, #mapTog')) return;
     if (e.pointerType === 'mouse' && e.button !== 0) return;
     pointerActions.add(e.pointerId);
     mouseAction = true;
@@ -3380,6 +3875,7 @@
     scramble(part % 5);
     for (const k of ['earth', 'animals', 'machines']) poemOn.delete(k);
     poemShown.clear();                         // (every text once more, in the new part)
+    tune.reset();                              // (and the music from its first five emoji)
   }
   const pick = a => a[Math.floor(Math.random() * a.length)];
   const POEM_LINES = Object.values(POEMS).map(t => t.split('\n').map(l => l.trim()).filter(Boolean));
@@ -3997,6 +4493,7 @@
       const d = Math.hypot(b.wx - earth.wx, b.wyc - earth.wyc), hit = (BR + b.size * 0.38) / K;
       if (d > hit) continue;
       b.gone = b.globeHit = true;
+      tune.hear(b.def.e);                                   // (into the music)
       if (!b.def.comet && !b.def.probe) poem(b.name);       // the Sun, a planet or the Moon: its text
       if (b.inView) disintegrate(b.el, b.x + b.size * 0.55, b.y + b.size * 0.5, b.size);
       b.el.style.display = 'none';
@@ -4007,6 +4504,7 @@
       if (m.gone || !m.c) continue;
       if (Math.hypot(m.wx - earth.wx, m.wyc - earth.wyc) > (BR + m.c.size * 0.38) / K) continue;
       m.gone = true;
+      tune.hear(m.c.el.textContent);
       if (m.c.el.style.display !== 'none') disintegrate(m.c.el, m.c.x + m.c.size * 0.55, m.c.y + m.c.size * 0.5, m.c.size);
       shake = Math.max(shake, 8);
     }
@@ -4016,6 +4514,7 @@
       if (c.fixed || c.kind !== 'flier') continue;
       const dx = c.x + c.size * 0.55 - w / 2, dy = c.y + c.size * 0.5 - h / 2;
       if (Math.hypot(dx, dy) > BR + c.size * 0.38) continue;
+      tune.hear(c.el.textContent);
       disintegrate(c.el, dx + w / 2, dy + h / 2, c.size);
       c.el.remove();
       clouds.splice(i, 1);
@@ -5478,6 +5977,7 @@
         }
         if (Math.hypot(dx, dy) < hit) {
           const e = c.el.textContent;
+          tune.hear(c.def && c.def.e ? c.def.e : c.kind === 'home' ? '' : e);   // (into the music)
           const ride = RIDES.has(e) || (c.fixed && e === '🛰️');       // (Voyager gives rides too)
           // a rocket or UFO, or the hero floating on its own, touching an asteroid or comet lands on it
           const landOn = (piloted() || mode === 'float' || mode === 'drift') &&
