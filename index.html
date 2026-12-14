@@ -289,6 +289,7 @@
   .hole.worm::after {
     left: 0; top: 0; width: 100%; height: 100%; border-radius: 50%;
     background: repeating-conic-gradient(rgba(255, 255, 255, 0.75) 0deg, rgba(90, 170, 255, 0) 25deg 60deg, rgba(255, 255, 255, 0.75) 72deg);
+    /* (a gradient as a mask: current CSS, which some validators don't accept yet) */
     -webkit-mask: radial-gradient(closest-side, transparent 18%, #000 45%, transparent);
     mask: radial-gradient(closest-side, transparent 18%, #000 45%, transparent);
     animation: wormspin 3s linear infinite;
@@ -307,6 +308,8 @@
   /* the iris: a round opening, closing to a color and opening again */
   /* into a black hole: once the view has closed, the hero, spinning fast,
      shrinks from filling the sky to nothing (from Leo's Emojiscope) */
+  /* (container-type and the cqw/cqh units size the falling emoji to the panel;
+     they're current CSS, though older validators don't know them yet) */
   #tunnel { position: absolute; inset: 0; z-index: 15; display: none; overflow: hidden; pointer-events: none; container-type: size; background: #000; }
   #tunnel.on { display: block; }
   /* (a wormhole's: on white, without the spin) */
@@ -893,7 +896,7 @@
   </div>
 </div>
 <div id="touch">
-  <div id="stick" aria-label="Steer"><div id="knob"></div></div>
+  <div id="stick" role="group" aria-label="Steer"><div id="knob"></div></div>
   <button id="action" aria-label="Action">⤴️</button>
   <button id="eject" aria-label="Eject" title="Eject">⏏️</button>
 </div>
@@ -903,6 +906,41 @@
   </div>
 </div>
 <script>
+  // I Dream of Flying, by Leonardo Flores (https://leonardoflores.net)
+  //
+  // An emoji flight game with poems, in this one file, with nothing loaded from
+  // anywhere else. From the ground, the hero takes to the air by various means,
+  // then goes to space, the planets, past the Oort cloud and into a black hole or
+  // wormhole, which leads back through the Earth's core. The game has five parts
+  // (I to V, `part` 0 to 4), each stranger than the last; after V comes I again.
+  //
+  // Made with Leo's other tools:
+  //   - Emojitune (https://leo-elo.github.io/emojitune/): all the music. Its sound
+  //     engine, emojitune(S), is copied here unchanged, with the way it reads an
+  //     emoji as a score; the soundtracks are pieces Leo made in it (see Music).
+  //   - Emojiscope (https://leo-elo.github.io/emojiscope/): the animated emoji of
+  //     the Earth turning, and the falls into a black hole and out of Part V (see
+  //     the styles marked "from Leo's Emojiscope").
+  //
+  // The script, section by section (each starts with a "// ---- Name ----" line):
+  //   About, Controls, Full screen   the windows and buttons over the game
+  //   Music                          the soundtracks, from Emojitune
+  //   Controls, The world            the keys; the panel, its scale (K) and the sky
+  //   Touch controls                 the joystick and buttons on touchscreens
+  //   Sky objects                    what flies about, and how each looks and moves
+  //   Flight powers                  the hero's ways of flying (wings, balloon, rocket…)
+  //   Riding …, landing …            comets, meteors, ships, planets (parts III, IV)
+  //   Deep sky, Ground decorations   the stars and galaxies; the ground
+  //   The solar system, Planet portraits, Orbits   the Sun, planets, moons and comets
+  //   Gravity, Region effects        their pull; the regions of space
+  //   The texts, On touchscreens …   Leo's poems, as the hero comes to each place
+  //   Top speed, Out of the Oort cloud, Black holes   the far reaches
+  //   Flying the Earth, Inside the Earth   Part V, and the way back through the core
+  //   The map, Autopilot, UFO rings  the map, the 🤖 menu and the Full Tour
+  //   frame() and tick()             each frame: read the controls, fly, draw
+  //
+  // Errors in a frame are caught and logged to the console, so that one can't
+  // freeze the game.
   const panel = document.getElementById('panel');
   const hero = document.getElementById('hero');
   const groundEl = document.getElementById('ground');
@@ -1805,8 +1843,13 @@
   const FAR_PANELS = 2;   // off-screen objects are kept until this many panels away
   const MAX_OBJECTS = 70; // upper limit on everything in the sky, on- and off-screen
 
+  // The panel's size. Reading it from the page can make the browser lay the page
+  // out again (after the styles a frame has just changed), so during a frame it's
+  // read once, at the start, and kept (nothing in a frame changes it); outside a
+  // frame (in event handlers) it's read afresh.
+  let frameSize = null;
   function panelSize() {
-    return { w: panel.clientWidth, h: panel.clientHeight };
+    return frameSize || { w: panel.clientWidth, h: panel.clientHeight };
   }
 
   // Everything (sizes, speeds, motions) is designed for a panel about 600 px
@@ -3786,7 +3829,7 @@
   ];
   const REGIONS = [[1.45, ''], [1.82, 'Asteroid belt'], [5.5, ''], [7.07, 'Kuiper belt'], [9.4, 'Scattered disc'],
                    [11, 'Heliosheath'], [OORT[0], 'Local interstellar space'], [OORT[1], 'Oort cloud'], [Infinity, 'Deep interstellar space']];
-  let region = null, lastSunDist = 0, regionMsg = '', regionUntil = 0;
+  let region = null, lastSunDist = 0;
   function updateEdges(w, h, now) {
     if (!leftEarth) {
       for (const e of EDGES) if (e.el) e.el.style.display = 'none';
@@ -3813,10 +3856,7 @@
     // name each region for a few seconds on entering it
     const name = REGIONS.find(q => d < q[0])[1];
     const crossed = region !== null && EDGES.find(e => (e.r - d) * (e.r - lastSunDist) < 0);
-    if (crossed) regionMsg = crossed.name;                 // (a crossing: just its own name)
-    else if (region !== null && name !== region) regionMsg = name;
     if (crossed || (region !== null && name !== region)) {
-      regionUntil = now + 5000;
       const to = name || (d < 1.45 ? 'Inner solar system' : 'Outer solar system');
       announce(crossed ? crossed.name : to, '',
                crossed ? crossed.rgb : REGION_TINT[name] || '255, 255, 255', crossed ? 8 : 4);
@@ -4241,7 +4281,6 @@
     for (const k of [...poemOn]) if (POEMS[k] && /^[A-Z]/.test(k) && !(onBody && mount.name === k)) poemOn.delete(k);
     if (onBody) poem(mount.name);
     const out = leftEarth && earth;
-    const de = out ? Math.hypot(camX - earth.wx, heroY - earth.wyc) : 0;
     // once no satellite is in view any more (and again only after being back in Earth's orbit)
     if (nearEarth || !out) poem('interlunar', false);
     else if (!poemOn.has('interlunar') && mode !== 'drift' && mode !== 'orbit' && heroForm !== '🛰️' && !(mount && mount.emoji === '🛰️')) {
@@ -4308,8 +4347,6 @@
         // (still on the near side: no crossing to announce)
         lastSunDist = prevSun;
         region = REGIONS.find(q => prevSun < q[0])[1];
-        regionMsg = 'Heliopause: ' + why;
-        regionUntil = now + 5000;
       } else {
         const k = out ? 0.85 : 0.5;                            // coming in: into the heliosheath
         V = [V[0] * k, V[1] * k];
@@ -4559,7 +4596,6 @@
     nextHole = 0;
     tracked = null;
     drift = null;
-    regionMsg = '';
     globeTrip = true;
     moveSystem(0);
     // the Earth leaves its orbit, at its own speed, the Sun still pulling it
@@ -4657,7 +4693,6 @@
       clouds.splice(i, 1);
     }
   }
-  const ovr2 = () => { const [x, y] = orbitVelocity(earth); return x * x + y * y; };
 
   // ---- Inside the Earth ----
   // The hero tunnels any way it likes (the action digs faster). Nearing the
@@ -4700,7 +4735,6 @@
     nextHole = 0;
     leftEarth = wasInSpace = rideUfo = false;
     tracked = null;
-    regionMsg = '';
     drift = null;
     for (const b of bodies) b.ownVx = b.ownVy = 0;
     mode = 'dig';
@@ -4933,7 +4967,6 @@
       show[b.dataset.show] = !show[b.dataset.show];
       b.setAttribute('aria-pressed', show[b.dataset.show]);
       for (const c of bodies) if (!shown(c)) c.mark.style.display = 'none';
-      if (!show.regions) regionUntil = 0;
       b.blur();
     });
   }
@@ -5578,6 +5611,9 @@
   let prevAction = false, lastIx = 0, lastIy = 0;
   let dither = Math.random(), ditherAt = 0;   // varies how full space is, every few seconds
   let gameNow = last;                         // the game's own clock (ms)
+  // Each frame (requestAnimationFrame): paused while a window, the start screen or
+  // a text on a touchscreen is open (the map draws itself, still); otherwise the
+  // game moves on in small steps (tick), then the sky is drawn
   function frame(now) {
     const dt = Math.min(Math.max(0, now - last) / 1000, 0.05);
     last = now;
@@ -5588,6 +5624,7 @@
       const { w, h } = panelSize();           // paused, looking at the map
       drawMap(w, h);
     } else {
+      frameSize = { w: panel.clientWidth, h: panel.clientHeight };   // (once a frame: see panelSize)
       // several small steps when needed
       // (and smaller ones when fast, so that nothing is skipped over)
       const step = Math.hypot(vx, vy) > 1500 ? FINE_STEP : 0.05;
@@ -5602,9 +5639,12 @@
         drawSky(w, h, now);
         updateFx(dt);
       } catch (err) { console.error(err); }
+      frameSize = null;
     }
     requestAnimationFrame(frame);
   }
+  // One step of the game, dt seconds long: the solar system moves, the controls
+  // are read, the hero flies by its current power, and everything it meets is met
   function tick(now, dt) {
     // The planets and moons go round, all the time (on Earth too: while the
     // hero is there, the system keeps Earth right where it is)
