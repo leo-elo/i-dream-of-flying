@@ -445,6 +445,13 @@
     background: #fff; color: #000; border: 3px solid #000; border-radius: 12px;
     font: bold 20px ui-monospace, Menlo, Consolas, "Courier New", "Apple Color Emoji", "Segoe UI Emoji", "Noto Color Emoji", sans-serif;
   }
+  /* the start button: over everything, the game waiting until it's pressed */
+  #startScreen { position: absolute; inset: 0; z-index: 40; display: flex; align-items: center; justify-content: center; background: rgba(0, 0, 0, 0.45); }
+  #startScreen.off { display: none; }
+  #startBtn {
+    padding: 14px 38px; font: bold clamp(24px, 6vmin, 40px)/1 ui-monospace, Menlo, Consolas, "Courier New", monospace; color: #000;
+    background: #fff; border: 4px solid #000; border-radius: 16px; cursor: pointer; touch-action: manipulation;
+  }
   /* About */
   #helpBtn {
     position: absolute; right: 10px; bottom: 10px; z-index: 16;
@@ -873,6 +880,7 @@
         </table>
       </div>
     </div>
+    <div id="startScreen"><button id="startBtn" aria-label="Start">Start</button></div>
     <div id="about" role="dialog" aria-modal="true" aria-labelledby="aboutTitle">
       <div class="box">
         <button id="aboutX" aria-label="Close">✕</button>
@@ -905,6 +913,19 @@
   let wasChute = false;
 
   // ---- About (pauses the game) ----
+  // the start button: the game (and its music) begins when it's pressed (or Return or Space)
+  let starting = true;
+  {
+    const scr = document.getElementById('startScreen'), btn = document.getElementById('startBtn');
+    const go = () => { if (!starting) return; starting = false; scr.classList.add('off'); btn.blur(); tune.start(); };
+    btn.addEventListener('click', go);
+    for (const ev of ['pointerdown', 'mousedown', 'touchstart']) scr.addEventListener(ev, e => e.stopPropagation(), { passive: true });
+    window.addEventListener('keydown', e => {
+      if (!starting) return;
+      if (e.key === 'Enter' || e.key === ' ') go();
+      e.preventDefault(); e.stopImmediatePropagation();      // (no key reaches the game before it starts)
+    }, true);
+  }
   let aboutOpen = false;
   const aboutEl = document.getElementById('about');
   const helpBtn = document.getElementById('helpBtn');
@@ -951,12 +972,12 @@
   }
 
   // ---- Music (from Leo's Emojitune) ----
-  // The game's sound is a piece made in Emojitune from 🌎🌍🌏🤩🚀 (melody, bass and
-  // noise), played by Emojitune's own engine. Each new emoji the hero runs into
-  // is added on to it, read the way Emojitune reads an emoji (each patch of one
-  // color a note: its left edge the start, its width the length, its color the
-  // pitch); none twice, and all of them kept until the next part, which starts
-  // again from the five.
+  // The game's sound is one of Leo's Emojitune pieces (TRACKS), played by Emojitune's
+  // own engine; each part picks one at random that hasn't been played yet. Each new
+  // emoji the hero runs into is added on to it, read the way Emojitune reads an emoji
+  // (each patch of one color a note: its left edge the start, its width the length,
+  // its color the pitch); none twice, and all of them kept until the next part,
+  // which starts another piece from its own emoji.
   const tune = (() => {
     const emojitune = (function emojitune(S) {
     const NOTE = { C: 0, D: 2, E: 4, F: 5, G: 7, A: 9, B: 11 };
@@ -1201,11 +1222,37 @@
     }
     return { S, play };
   });
-    const BASE = '🌎🌍🌏🤩🚀';
-    // the piece's settings (scale: blues)
-    const T = { seed: 47181, tempo: 62, bars: 4, volume: 0.5,
-                fx: { echo: 0.27, echoTime: 1.5, reverb: 0.39, size: 4.9, drive: 0, filter: 18000, crush: 16 },
-                scale: [0, 3, 5, 6, 7, 10], notes: 10, len: 0.5, oct: -1, melVol: 0.36, bassOct: -1, bassVol: 1, noiseMotion: 0.28, noiseVol: 0.1 };
+    // the soundtracks: each piece's emoji and settings; every part plays one not played yet, until all have been
+    const TRACKS = [
+      { base: '🌎🌍🌏🤩🚀', layers: ['melody', 'bass', 'noise'],   // scale: blues
+        seed: 47181, tempo: 62, bars: 4, volume: 0.5,
+        fx: { echo: 0.27, echoTime: 1.5, reverb: 0.39, size: 4.9, drive: 0, filter: 18000, crush: 16 },
+        scale: [0, 3, 5, 6, 7, 10], notes: 10, len: 0.5, oct: -1, melVol: 0.36, bassOct: -1, bassVol: 1, noiseMotion: 0.28, noiseVol: 0.1 },
+      { base: '🌎🌍🌏🤩', layers: ['melody', 'bass', 'beat'],   // scale: major
+        seed: 94776, tempo: 69, bars: 4, volume: 0.8,
+        fx: { echo: 0, echoTime: 1, reverb: 0.27, size: 2.8, drive: 0, filter: 7127, crush: 16 },
+        scale: [0, 2, 4, 5, 7, 9, 11], notes: 8, len: 1, oct: 0, melVol: 0.8, bassOct: -1, bassVol: 0.6, beatVol: 0.7, beatHuman: 0 },
+      { base: '🌎🌍🌏🤩', layers: ['melody', 'chaos'], order: 'hue',   // scale: minor; one note per color, around the rainbow
+        seed: 34849, tempo: 152, bars: 4, volume: 0.8,
+        fx: { echo: 0, echoTime: 0.75, reverb: 0.14, size: 1.8, drive: 0, filter: 4045, crush: 16 },
+        scale: [0, 2, 3, 5, 7, 8, 10], notes: 14, len: 2, oct: 0, melVol: 0.8, chaosRate: 3, chaosSpan: 5, chaosVol: 0.45 },
+      { base: '🌎🌍🌏🤩', layers: ['melody', 'byte', 'chaos'], order: 'lr',   // scale: major; one note per color, left to right
+        seed: 62120, tempo: 76, bars: 2, volume: 0.5,
+        fx: { echo: 0.48, echoTime: 0.25, reverb: 0.19, size: 3.1, drive: 0, filter: 18000, crush: 16 },
+        scale: [0, 2, 4, 5, 7, 9, 11], notes: 12, len: 0.5, oct: -1, melVol: 0.8, byteRate: 8000, byteVol: 0.2, chaosRate: 3, chaosSpan: 9, chaosVol: 0.45 },
+      { base: '🌎🌍🌏🤩', layers: ['bass', 'arp'], order: 'hue',   // scale: minor; no melody: the phrase plays as bass and arpeggio
+        seed: 36443, tempo: 76, bars: 2, volume: 0.5,
+        fx: { echo: 0.21, echoTime: 0.25, reverb: 0.47, size: 4.2, drive: 0, filter: 1625, crush: 7 },
+        scale: [0, 2, 3, 5, 7, 8, 10], notes: 8, len: 1, oct: -1, bassOct: -1, bassVol: 0.6, arpDir: 'updown', arpRate: 8, arpOct: 2, arpVol: 0.35 }
+    ];
+    let unplayed = [], T = null, BASE = '';
+    function pickTrack() {
+      if (!unplayed.length) unplayed = TRACKS.filter(x => x !== T);   // all played: start over (not with the one playing)
+      if (!unplayed.length) unplayed = TRACKS.slice();
+      T = unplayed.splice(Math.floor(Math.random() * unplayed.length), 1)[0];
+      BASE = T.base;
+    }
+    pickTrack();
     const EMOJI_FONT = '"Apple Color Emoji", "Segoe UI Emoji", "Noto Color Emoji", "Twemoji Mozilla", sans-serif';
     const NAMES12 = ['C', 'C#', 'D', 'D#', 'E', 'F', 'F#', 'G', 'G#', 'A', 'A#', 'B'];
     const noteName = m => NAMES12[(m % 12 + 12) % 12] + (Math.floor(m / 12) - 1);
@@ -1304,12 +1351,15 @@
       blobs.sort((a, b) => b.w - a.w || a.cx - b.cx);
       return blobCache[e] = blobs.slice(0, 32);
     }
-    // the phrase: each emoji in turn, read as drawn (a graphic score), two beats each; in sixteenths
+    // the phrase: each emoji in turn, read as drawn (a graphic score), or one note per color in the piece's order; in sixteenths
+    const QUANT = [1, 2, 3, 4, 6, 8, 12, 16];
+    const quant = x => QUANT.reduce((a, b) => Math.abs(Math.log(b / x)) < Math.abs(Math.log(a / x)) ? b : a);
     function phrase(gs) {
       const sc = T.scale, oct = T.oct, notes = [], n = gs.length, span = Math.max(4, Math.max(1, Math.round(16 * T.len)));
-      let root = 0;
-      const main = colorsOf(gs[0]).find(c => hsl(c.c).s >= 0.15);   // the key: the main color of the first emoji
+      let root = 0, x0 = 0.37;
+      const all0 = colorsOf(gs[0]), main = all0.find(c => hsl(c.c).s >= 0.15);   // the key: the main color of the first emoji
       if (main) root = huePc(hsl(main.c).h);
+      if (all0[0]) x0 = clamp(hsl(all0[0].c).l, 0.11, 0.89);
       const pitchOf = (c, cy) => {
         const { h, s, l } = hsl(c), pc = s < 0.15 ? root : huePc(h);
         const o = clamp(3 + Math.floor(l * 2.99) + Math.round((0.5 - cy) * 2), 2, 6) + oct;
@@ -1320,6 +1370,17 @@
       let t = 0;
       gs.forEach((e, k) => {
         const base = panAt(k), pan = x => +clamp(base + (x - 0.5) * 0.6, -1, 1).toFixed(2);
+        if (T.order && T.order !== 'map') {   // one note per color, in turn, as long and as loud as its share of the emoji
+          const cols = colorsOf(e).slice(0, T.notes), sum = cols.reduce((a, c) => a + c.w, 0) || 1, maxw = Math.max(...cols.map(c => c.w), 0.0001);
+          const order = { lr: (a, b) => a.x - b.x || a.y - b.y, tb: (a, b) => a.y - b.y || a.x - b.x, area: (a, b) => b.w - a.w,
+            dark: (a, b) => hsl(a.c).l - hsl(b.c).l, hue: (a, b) => hsl(a.c).h - hsl(b.c).h }[T.order] || ((a, b) => a.x - b.x);
+          for (const c of cols.slice().sort(order)) {
+            const d16 = quant(Math.max(0.25, c.w / sum * cols.length * 4 * T.len));
+            notes.push({ t, d16, m: pitchOf(c.c, c.y), v: loud(c.c, c.w, maxw), c: c.c, p: pan(c.x), s: e, k });
+            t += d16;
+          }
+          return;
+        }
         const bs = blobsOf(e).slice(0, T.notes);
         if (bs.length) {
           const maxw = Math.max(...bs.map(b => b.w)), X0 = Math.min(...bs.map(b => b.x0)), W = Math.max(0.01, Math.max(...bs.map(b => b.x1)) - X0);
@@ -1331,7 +1392,7 @@
         t += span;
       });
       notes.sort((a, b) => a.t - b.t || a.m - b.m);
-      return { notes, len: Math.max(4, Math.ceil(t / 16) * 4), root };
+      return { notes, len: Math.max(4, Math.ceil(t / 16) * 4), root, x0 };
     }
     // a tone made from the emoji's colors ('light': lightness the harmonic; 'dark': only the lower harmonics)
     function toneOf(g, by) {
@@ -1339,7 +1400,7 @@
       if (!cols.length) return { w: [1], a: 0.01, d: 0.3, s: 0.5, r: 0.2, n: 0 };
       for (const c of cols) {
         const { s: sat, l } = hsl(c.c);
-        w[by === 'dark' ? Math.round(l * 7) : Math.round(l * 15)] += Math.sqrt(c.w) * (0.4 + 0.6 * sat);
+        w[by === 'x' ? Math.round(c.x * 15) : by === 'y' ? Math.round((1 - c.y) * 15) : by === 'dark' ? Math.round(l * 7) : Math.round(l * 15)] += Math.sqrt(c.w) * (0.4 + 0.6 * sat);
       }
       const main = cols[0], m = hsl(main.c), sum = cols.reduce((x, c) => x + c.w, 0) || 1;
       const a = 0.002 + 0.2 * main.y * main.y, d = 0.08 + 1.2 * m.l, s = 0.8 * cols.reduce((x, c) => x + hsl(c.c).s * c.w, 0) / sum,
@@ -1360,43 +1421,100 @@
       const gs = graphemes(obj), ph = phrase(gs), chars = [...new Set(gs)];
       const S = { object: obj, seed: T.seed, tempo: T.tempo, bars: T.bars, volume: T.volume, fx: T.fx };
       const ss = [...new Set(ph.notes.map(n => n.s))];
-      S.melody = { vol: T.melVol, len: ph.len, tones: Object.fromEntries(ss.map(c => [c, toneOf(c, 'light')])),
+      if (T.layers.includes('melody')) S.melody = { vol: T.melVol, len: ph.len, tones: Object.fromEntries(ss.map(c => [c, toneOf(c, 'light')])),
         notes: ph.notes.map(n => Object.assign({ t: n.t / 4, d: n.d16 / 4, n: noteName(n.m), v: n.v, c: n.c }, n.p ? { p: n.p } : {}, { s: n.s, k: n.k })) };
       // the bass: the lowest note at each start in the phrase, held until the next
+      if (T.layers.includes('bass')) {
       const low = new Map();
       for (const n of ph.notes) if (!low.has(n.t) || low.get(n.t).m > n.m) low.set(n.t, n);
       const ons = [...low.values()].sort((a, b) => a.t - b.t), L16 = ph.len * 4, pc = m => ((m % 12) + 12) % 12;
       const bass = ons.map((n, i) => ({ t: n.t / 4, d: Math.max(1, (i + 1 < ons.length ? ons[i + 1].t : L16) - n.t) / 4, n: noteName(36 + 12 * T.bassOct + pc(n.m)), v: r3(clamp(n.v, 0.4, 1)) }));
       if (!bass.length) bass.push({ t: 0, d: ph.len, n: noteName(36 + 12 * T.bassOct + ph.root), v: 0.7 });
       S.bass = { tone: blend(chars.map(g => toneOf(g, 'dark'))), len: ph.len, notes: bass, vol: T.bassVol };
+      }
+      // arpeggio: the phrase's pitch classes in the order it first plays them, over its octaves
+      if (T.layers.includes('arp')) {
+        const pcs = [];
+        for (const n of ph.notes) { const pc = ((n.m % 12) + 12) % 12; if (!pcs.includes(pc)) pcs.push(pc); }
+        if (!pcs.length) pcs.push(ph.root);
+        const notes = [];
+        for (let o = 0; o < T.arpOct; o++) for (const pc of pcs) notes.push(noteName(60 + 12 * T.oct + ph.root + ((pc - ph.root + 12) % 12) + 12 * o));
+        S.arp = { tone: blend(chars.map(g => toneOf(g, 'x'))), dir: T.arpDir, rate: T.arpRate, notes: notes.slice(0, 32), vol: T.arpVol };
+      }
+      // bytebeat: a formula made from the phrase's first four notes (their pitch and loudness)
+      if (T.layers.includes('byte')) {
+        const terms = ph.notes.slice(0, 4).map(n => `(t*${((n.m % 12) + 12) % 12 + 1}&t>>${5 + Math.floor(n.v * 7)})`);
+        S.byte = { f: terms.length ? terms.join('|') : 't', rate: T.byteRate, vol: T.byteVol };
+      }
+      // chaos: the logistic map read as notes of the scale; its r from how loud the phrase is, its start from the first emoji's main color
+      if (T.layers.includes('chaos')) {
+        const mv = ph.notes.length ? ph.notes.reduce((a, n) => a + n.v, 0) / ph.notes.length : 0.5;
+        S.chaos = { tone: blend(chars.map(g => toneOf(g, 'y'))), r: r3(clamp(3.4 + 0.6 * mv, 0, 4)), x0: +(+ph.x0).toFixed(4), rate: T.chaosRate, span: T.chaosSpan,
+          base: noteName(48 + 12 * T.oct + ph.root), scale: T.scale, vol: T.chaosVol };
+      }
+      // the drums, made from the phrase: its low, middle and high notes (a third each) become three tuned drums; each note's start a step, as loud as the note
+      if (T.layers.includes('beat')) {
+        const N16 = Math.min(64, Math.max(16, ph.len * 4)), ns = ph.notes.filter(n => n.t < N16), tracks = [];
+        if (ns.length) {
+          const ms = ns.map(n => n.m).sort((a, b) => a - b), cut = [ms[Math.floor(ms.length / 3)], ms[Math.floor(2 * ms.length / 3)]], groups = [[], [], []];
+          for (const n of ns) groups[n.m < cut[0] ? 0 : n.m < cut[1] ? 1 : 2].push(n);
+          groups.forEach((gp, j) => {
+            if (!gp.length) return;
+            const steps = new Array(N16).fill(0);
+            for (const n of gp) steps[n.t] = Math.max(steps[n.t], +clamp(n.v, 0.3, 1).toFixed(2));
+            const mm = gp.reduce((a, n) => a + n.m, 0) / gp.length, hs = gp.map(n => hsl(n.c)), avg = k => hs.reduce((a, h) => a + h[k], 0) / hs.length;
+            const main = gp.slice().sort((a, b) => b.d16 * b.v - a.d16 * a.v)[0], f = clamp(440 * Math.pow(2, (mm + [-12, 0, 12][j] - 69) / 12), 30, 4000);
+            tracks.push({ drum: { f: Math.round(f), drop: r3(1 + 2.5 * (1 - avg('l'))), n: r3(clamp((1 - avg('s')) * 0.7 + j * 0.25, 0, 1)),
+              d: r3(0.04 + (0.5 - 0.15 * j) * (0.3 + avg('l'))), band: Math.round(clamp(f * (3 + 3 * j), 200, 15000)), w: toneOf(main.s, 'dark').w, c: main.c }, vol: [0.9, 0.75, 0.45][j], steps });
+          });
+        }
+        S.beat = { vol: T.beatVol, human: T.beatHuman, tracks };
+      }
       // noise through a band for each color: light colors high, dark ones low
-      const m = new Map();
-      for (const g of chars) for (const c of colorsOf(g).slice(0, 6)) { const h = hsl(c.c), f = Math.round(150 * Math.pow(2, h.l * 6 + h.s)); m.set(f, (m.get(f) || 0) + c.w); }
-      const bands = [...m].sort((x, y) => y[1] - x[1]).slice(0, 6).map(([f, a]) => [f, r3(a)]);
-      S.noise = { bands: bands.length ? bands : [[800, 1]], motion: T.noiseMotion, vol: T.noiseVol };
+      if (T.layers.includes('noise')) {
+        const m = new Map();
+        for (const g of chars) for (const c of colorsOf(g).slice(0, 6)) { const h = hsl(c.c), f = Math.round(150 * Math.pow(2, h.l * 6 + h.s)); m.set(f, (m.get(f) || 0) + c.w); }
+        const bands = [...m].sort((x, y) => y[1] - x[1]).slice(0, 6).map(([f, a]) => [f, r3(a)]);
+        S.noise = { bands: bands.length ? bands : [[800, 1]], motion: T.noiseMotion, vol: T.noiseVol };
+      }
       return S;
     }
 
     // playing: from the first touch, click or key (browsers allow sound only then)
-    let obj = BASE, ctx = null, out = null, playing = null, again = 0, level = 1;
+    let obj = BASE, ctx = null, out = null, playing = null, again = 0, level = 1, fresh = false;
     function restart() {
       again = 0;
       if (!ctx) return;
-      const old = playing, b = old ? Math.max(0, old.from + (ctx.currentTime - old.t0) / old.spb) : 0;
+      const old = playing, b = old && !fresh ? Math.max(0, old.from + (ctx.currentTime - old.t0) / old.spb) : 0;   // a new soundtrack starts at its beginning
+      fresh = false;
       try { playing = emojitune(score(obj)).play(ctx, out, b); } catch (err) { console.error(err); playing = old; return; }
       if (old) old.stop();
     }
     const soon = () => { if (!again) again = setTimeout(restart, 60); };   // (several at once: one restart)
-    function start() {
-      if (!ctx) {
-        const A = window.AudioContext || window.webkitAudioContext;
-        if (!A) return;
-        ctx = new A();
-        out = ctx.createGain(); out.gain.value = level; out.connect(ctx.destination);
-        restart();
-      }
-      if (ctx.state !== 'running') ctx.resume();
+    try { if (navigator.audioSession) navigator.audioSession.type = 'playback'; } catch (err) {}   // play as media (headphones, silent switch)
+    function open() {
+      const A = window.AudioContext || window.webkitAudioContext;
+      if (!A) return false;
+      ctx = new A();
+      out = ctx.createGain(); out.gain.value = level; out.connect(ctx.destination);
+      ctx.onstatechange = () => { if (ctx && ctx.state !== 'running' && ctx.state !== 'closed') ctx.resume().catch(() => {}); };   // interrupted (e.g. headphones connected): carry on
+      return true;
     }
+    function start() {
+      if (!ctx) { if (!open()) return; restart(); }
+      if (ctx.state !== 'running') ctx.resume().catch(() => {});
+    }
+    // headphones on or off: start again on the new output, from where it was
+    if (navigator.mediaDevices && navigator.mediaDevices.addEventListener) navigator.mediaDevices.addEventListener('devicechange', () => {
+      if (!ctx) return;
+      const old = ctx, was = playing, b = was ? Math.max(0, was.from + (old.currentTime - was.t0) / was.spb) : 0;
+      if (was) try { was.stop(); } catch (err) {}
+      playing = null;
+      if (!open()) return;
+      try { playing = emojitune(score(obj)).play(ctx, out, b); } catch (err) { console.error(err); }
+      ctx.resume().catch(() => {});
+      old.close().catch(() => {});
+    });
     for (const ev of ['pointerdown', 'touchend', 'keydown']) window.addEventListener(ev, start, true);
     return {
       // an emoji the hero has run into: added on, if it's new
@@ -1408,8 +1526,9 @@
         obj += add;
         soon();
       },
-      // a new part: back to the five
-      reset() { if (obj !== BASE) { obj = BASE; soon(); } },
+      // a new part: another soundtrack, from its own emoji
+      reset() { pickTrack(); obj = BASE; fresh = true; soon(); },
+      start,
       volume(v) { level = v; if (out) out.gain.setTargetAtTime(v, ctx.currentTime, 0.02); },
       score: () => score(obj)
     };
@@ -5444,8 +5563,8 @@
   function frame(now) {
     const dt = Math.min(Math.max(0, now - last) / 1000, 0.05);
     last = now;
-    document.body.classList.toggle('paused', aboutOpen || controlsOpen || poemOpen || mapOpen || autoOpen);
-    if (aboutOpen || controlsOpen || poemOpen || autoOpen) {
+    document.body.classList.toggle('paused', starting || aboutOpen || controlsOpen || poemOpen || mapOpen || autoOpen);
+    if (starting || aboutOpen || controlsOpen || poemOpen || autoOpen) {
       // paused
     } else if (mapOpen) {
       const { w, h } = panelSize();           // paused, looking at the map
