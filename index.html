@@ -6630,7 +6630,7 @@
         const r0 = landedShip.rot || 0, turnBy = ((stand - r0) % 360 + 540) % 360 - 180;
         const rot = r0 + turnBy * le;
         shipEl.style.transform = `translate(-50%, -50%) translate(${(ax + ox * c - oy * s2).toFixed(1)}px, ${(ay + ox * s2 + oy * c).toFixed(1)}px) rotate(${rot.toFixed(1)}deg)${landedShip.flip || ''}`;
-        shipAt = { x: ax + ox * c - oy * s2, y: ay + ox * s2 + oy * c };
+        shipAt = { x: ax + ox * c - oy * s2, y: ay + ox * s2 + oy * c, size: ss };
       }
       const nose = piloted() && mount.thrust && mount.emoji === '🚀'
         ? { x: Math.cos(rocketH * Math.PI / 180), y: Math.sin(rocketH * Math.PI / 180) } : null;
@@ -6722,6 +6722,8 @@
         // so the field goes round it and its ship, where they're drawn
         const ax = faceEl.offsetLeft + faceEl.offsetWidth / 2 - bw, ay = faceEl.offsetTop + faceEl.offsetHeight / 2 - bh;
         cx = shipAt ? (ax + shipAt.x) / 2 : ax; cy = shipAt ? (ay + shipAt.y) / 2 : ay;
+        // (with its ship: big enough for both, as in flight)
+        if (shipAt && !saucer) R = Math.hypot(shipAt.x - ax, shipAt.y - ay) / 2 + Math.max(shipAt.size * 0.5, fr) + 6 * K;
       }
       const head = piloted() ? rocketH : Math.atan2(vy, vx) * 180 / Math.PI;
       drawShield(now, cx, cy, R, piloted() && mount.emoji === '🛸' ? 0 : head - 180, spin, hug, saucer);   // (a UFO stays level)
