@@ -3882,6 +3882,7 @@
     const way = Math.hypot(vx, vy) * dt, near = [];
     for (const list of [bodies, moons]) for (const b of list) {
       if (Math.hypot(b.wx - camX, b.wyc - heroY) > way + 15000) continue;
+      if (onBody && (b === onBody || b.parent === onBody)) continue;   // a ridden planet doesn't pull itself (nor do its moons)
       const c = list === moons ? b.c : b, mass = (list === moons ? b.mass : MASS[b.name]) || 0;
       const solid = c && captor(c) && c.armed && !c.mounted && !(c.ignoreUntil > now);
       if (mass || solid) near.push({ b, pull: GRAV * Math.pow(mass, 0.35),
@@ -4359,20 +4360,36 @@
   function capSpeed() {
     const top = inVoid() ? VOID_SPEED : MAX_SPEED;
     const cap = (x, y) => { const v = Math.hypot(x, y); return v > top ? top / v : 1; };
-    if (mode === 'ride' && mount.src && inVoid()) {
-      // a ridden body: its whole speed, its own course and the steering together
+    if ((mode === 'ride' || onRock()) && mount.src && inVoid()) {
+      // a ridden body (or an asteroid stood on): its whole speed, its own course and the steering together
       const s = mount.src, ox = s.offVx || 0, oy = s.offVy || 0;
       const tx = (s.ownVx || 0), ty = (s.ownVy || 0), k = cap(tx, ty);
       if (k < 1) { s.offVx = tx * k - (tx - ox); s.offVy = ty * k - (ty - oy); }
     } else if (mode === 'ride' && mount.src) {
       const s = mount.src, k = cap(s.offVx || 0, s.offVy || 0);
       if (k < 1) { s.offVx *= k; s.offVy *= k; }
-    } else if (mode === 'ride') {
+    } else if (mode === 'ride' || (onRock() && inVoid())) {
       const k = cap(mount.vx, mount.vy);
       mount.vx *= k; mount.vy *= k; vx = mount.vx; vy = mount.vy;
     } else if (mode === 'rocket' || mode === 'ufo' || mode === 'float') {
       const k = cap(vx, vy);
       vx *= k; vy *= k;
+    }
+  }
+
+  // and nothing else out there goes faster either: what's flying about (asteroids,
+  // ships, anything let go), a comet flung out there, or the Earth flown in part V
+  function capVoid() {
+    const cut = o => { const v = Math.hypot(o.vx, o.vy); if (v > VOID_SPEED) { o.vx *= VOID_SPEED / v; o.vy *= VOID_SPEED / v; } };
+    for (const c of bodies) {
+      if (!c.free || (c.mounted && !(c === earth && globeTrip))) continue;   // (one ridden is capped with its rider)
+      if (Math.hypot(c.wx - SOL.x, c.wyc - SOL.y) / SUN_DIST > VOID) cut(c.free);
+    }
+    if (!inVoid()) return;
+    for (const c of clouds) {
+      if (c.fixed || c.mounted) continue;
+      const v = Math.hypot(c.ownVx || 0, c.ownVy || 0);
+      if (v > VOID_SPEED) { c.ownVx *= VOID_SPEED / v; c.ownVy *= VOID_SPEED / v; }
     }
   }
 
@@ -4414,8 +4431,9 @@
   const irisEl = document.getElementById('iris');
   const tunnelEl = document.getElementById('tunnel'), TUNNEL_TIME = 3, EARTH_GONE_TIME = 1;
   let hole = null, nextHole = 0;
-  // the ones the hero has come across stay where they are (from the Sun), to
-  // be found again; the nearest few are marked at the edges and on the map
+  // the ones the hero has come across (within a few screens) stay where they are
+  // (from the Sun), to be found again; the nearest five are marked at the edges
+  // and on the map, the farthest let go as nearer ones come along
   const holesKnown = [], MAX_HOLE_MARKS = 5, HOLE_ICON = { false: '⚫', true: '🌀' };
   const holeAt = k => ({ x: SOL.x + k.sx, y: SOL.y + k.sy });
   function nearestHoles(x, y) {
@@ -4483,8 +4501,8 @@
           dy += my * back;
         }
         const d = Math.hypot(dx, dy) || 1;
-        // come across: once it's in sight, it's remembered
-        if (!hole.known && Math.abs(dx * K) < w / 2 + HOLE_SIZE * K / 2 && Math.abs(dy * K) < h / 2 + HOLE_SIZE * K / 2) {
+        // come across: once it's a few screens away, it's remembered (and tracked)
+        if (!hole.known && Math.abs(dx * K) < 3 * w + HOLE_SIZE * K / 2 && Math.abs(dy * K) < 3 * h + HOLE_SIZE * K / 2) {
           hole.known = { sx: hole.wx - SOL.x, sy: hole.wy - SOL.y, worm: hole.worm };
           makeMark(hole.known, '', HOLE_ICON[hole.worm], '');
           holesKnown.push(hole.known);
@@ -5898,6 +5916,7 @@
 
     regionForces(dt, now);
     capSpeed();
+    capVoid();
     brake(dt);
     // Move the hero up or down; the ground stops it
     warp = warpNow();
