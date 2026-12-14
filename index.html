@@ -1074,8 +1074,9 @@
   // own engine; each part picks one at random that hasn't been played yet. Each new
   // emoji the hero runs into is added on to it, read the way Emojitune reads an emoji
   // (each patch of one color a note: its left edge the start, its width the length,
-  // its color the pitch); none twice, and all of them kept until the next part,
-  // which starts another piece from its own emoji.
+  // its color the pitch); none twice, and only the last 4 met are kept (one met
+  // again becomes the latest), until the next part, which starts another piece
+  // from its own emoji.
   const tune = (() => {
     const emojitune = (function emojitune(S) {
     const NOTE = { C: 0, D: 2, E: 4, F: 5, G: 7, A: 9, B: 11 };
@@ -1579,7 +1580,8 @@
     }
 
     // playing: from the first touch, click or key (browsers allow sound only then)
-    let obj = BASE, ctx = null, out = null, playing = null, again = 0, level = 1, fresh = false;
+    const HEARD = 4;                       // the music keeps only the last 4 emoji met
+    let heard = [], obj = BASE, ctx = null, out = null, playing = null, again = 0, level = 1, fresh = false;
     function restart() {
       again = 0;
       if (!ctx) return;
@@ -1615,17 +1617,23 @@
     });
     for (const ev of ['pointerdown', 'touchend', 'keydown']) window.addEventListener(ev, start, true);
     return {
-      // an emoji the hero has run into: added on, if it's new
+      // an emoji the hero has run into: added on after the track's own, keeping only the last 4 met
       hear(text) {
-        let add = '';
-        const have = new Set(graphemes(obj));
-        for (const g of graphemes(text || '')) if (isEmoji(g) && !have.has(g) && !add.includes(g)) add += g;
-        if (!add) return;
-        obj += add;
+        const base = new Set(graphemes(BASE));
+        for (const g of graphemes(text || '')) {
+          if (!isEmoji(g) || base.has(g)) continue;
+          const i = heard.indexOf(g);
+          if (i >= 0) heard.splice(i, 1);                 // met again: it becomes the latest
+          heard.push(g);
+        }
+        if (heard.length > HEARD) heard.splice(0, heard.length - HEARD);
+        const next = BASE + heard.join('');
+        if (next === obj) return;
+        obj = next;
         soon();
       },
       // a new part: another soundtrack, from its own emoji
-      reset() { pickTrack(); obj = BASE; fresh = true; soon(); },
+      reset() { pickTrack(); obj = BASE; heard = []; fresh = true; soon(); },
       start,
       volume(v) { level = v; if (out) out.gain.setTargetAtTime(v, ctx.currentTime, 0.02); },
       score: () => score(obj)
