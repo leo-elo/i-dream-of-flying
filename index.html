@@ -4,7 +4,10 @@
 <meta charset="UTF-8">
 <meta name="viewport" content="width=device-width, initial-scale=1.0, viewport-fit=cover">
 <title>I Dream of Flying</title>
+<meta name="description" content="I Dream of Flying, by Leonardo Flores: an emoji flight game with poems. The hero flies from the ground to space, the planets and beyond, meeting a poem in each place.">
 <style>
+  /* for screen readers only: there to be read out, not seen */
+  .sr { position: absolute; width: 1px; height: 1px; margin: -1px; padding: 0; border: 0; overflow: hidden; clip-path: inset(50%); white-space: nowrap; }
   html, body {
     margin: 0;
     height: 100%;
@@ -243,6 +246,12 @@
     background: #fff; border: 3px solid #000; border-radius: 12px; cursor: pointer; touch-action: manipulation;
   }
   #autoBtn.on { background: #ffd400; }
+  /* read the last text again: like the autopilot's button */
+  #againBtn {
+    width: 42px; height: 42px; padding: 0; font-size: 22px; line-height: 1; color: #000;
+    font-family: "Apple Color Emoji", "Segoe UI Emoji", "Noto Color Emoji", sans-serif;
+    background: #fff; border: 3px solid #000; border-radius: 12px; cursor: pointer; touch-action: manipulation;
+  }
   #autoPick { position: absolute; inset: 0; z-index: 30; display: none; align-items: center; justify-content: center; background: rgba(0, 0, 0, 0.6); }
   #autoPick.on { display: flex; }
   #autoPick .box {
@@ -408,6 +417,13 @@
   #poemText b.shown { animation: verse 10s linear forwards; }
   #poemText i { display: inline-block; font-style: normal; white-space: pre; }
   #poemText b.shown i { animation: drift 10s linear forwards; }
+  /* With the system set to reduce motion: the texts' letters stay still (they
+     still fade), and the fall into a hole and the wormhole's swirl don't spin
+     (the panel doesn't shake, and the flashes are fainter: see announce, updateFx) */
+  @media (prefers-reduced-motion: reduce) {
+    #verse b.on i, #poemText b.shown i { animation: none; }
+    #tunnel.on .t1, .hole.worm::after { animation: none; }
+  }
   #poemX {
     position: absolute; right: 12px; top: 12px; z-index: 2; width: 40px; height: 40px; padding: 0; cursor: pointer;
     font: bold 20px/1 ui-monospace, Menlo, Consolas, "Courier New", monospace; color: #fff; background: #000; border: 2px solid #fff; border-radius: 10px;
@@ -809,19 +825,26 @@
 <body>
 <div id="frame">
   <svg id="cloudframe" aria-hidden="true"></svg>
-  <div id="panel">
-    <div id="space"></div>
-    <canvas id="sky"></canvas>
-    <div id="ground"></div>
-    <div id="decor"></div>
-    <canvas id="deep"></canvas>
-    <div id="dilation"></div>
-    <div id="iris"></div>
+  <div id="panel" role="region" aria-label="I Dream of Flying" aria-describedby="gameDesc">
+    <div id="gameDesc" class="sr">
+      <p>I Dream of Flying, by Leonardo Flores: an emoji flight game with poems. The hero, a star-struck face, starts on the ground and takes to the air by various means (flapping like an animal, a parachute, a balloon, a plane, a helicopter, a rocket, a UFO), then flies through space to the Moon, the planets, comets and the Voyager probes, past the Oort cloud, and into a black hole or a wormhole that leads back through the Earth's core. A poem appears in each new place; screen readers read it out as it appears, and the Read again button (or P) brings the last one back. The place the hero is in is read out as it changes.</p>
+      <p>The game has five parts, each stranger than the last. Music, made in Leo's Emojitune from the emoji the hero meets, plays throughout; the volume button sets it.</p>
+      <p>Keyboard: W, A, S and D steer up, left, down and right; Q, E, Z and C steer diagonally; Space acts (flap, thrust or jump, depending on how the hero is flying); R ejects; M opens the map; P reads the last text again; Escape closes a window. The Autopilot button flies the hero to a chosen place, or tours every place with a poem by itself. On touchscreens, a joystick steers and two buttons act and eject.</p>
+    </div>
+    <div id="space" aria-hidden="true"></div>
+    <canvas id="sky" aria-hidden="true"></canvas>
+    <div id="ground" aria-hidden="true"></div>
+    <div id="decor" aria-hidden="true"></div>
+    <canvas id="deep" aria-hidden="true"></canvas>
+    <div id="dilation" aria-hidden="true"></div>
+    <div id="iris" aria-hidden="true"></div>
     <div id="tunnel" aria-hidden="true"><span class="t0"><span class="t1"><span class="t2"><span class="t3">🤩</span></span></span></span><span class="te"><span class="e1"><span class="e2"></span></span></span></div>
-    <canvas id="map"></canvas>
-    <div id="flash"></div>
-    <div id="banner"></div>
-    <div id="verse" aria-live="polite"></div>
+    <canvas id="map" role="img" aria-label="Map of the solar system: the Sun, planets, moons, comets, the Voyager probes and the regions of space, with the hero's place marked. The part and the hero's location are written at the top."></canvas>
+    <div id="flash" aria-hidden="true"></div>
+    <div id="banner" aria-hidden="true"></div>
+    <div id="verse" aria-hidden="true"></div>
+    <div id="verseSr" class="sr" aria-live="polite"></div>
+    <div id="placeSr" class="sr" aria-live="polite"></div>
     <div id="hud"></div>
     <div id="dock">
       <button id="fullBtn" aria-label="Full screen" title="Full screen">⛶</button>
@@ -831,6 +854,7 @@
       <button id="ctrlBtn" aria-label="Controls" title="Controls">🕹️</button>
       <button id="mapBtn" aria-label="Map of the solar system" title="Map (M)">🗺️</button>
       <button id="autoBtn" aria-label="Autopilot" title="Autopilot">🤖</button>
+      <button id="againBtn" aria-label="Read the last text again" title="Read the last text again (P)" style="display: none">📜</button>
       <div id="mapTog">
       <div id="zoomBar"><button id="zoomBtn" aria-label="Zoom" title="Zoom">🔍</button>
         <div id="zoomPop"><output id="zoomOut">1×</output><input id="zoomSlider" type="range" min="0" max="100" step="1" value="0" aria-label="Map zoom"></div></div>
@@ -846,7 +870,7 @@
       </div>
     </div>
     <div id="timer"></div>
-    <div id="dark"></div>
+    <div id="dark" aria-hidden="true"></div>
     <div id="autoPick" role="dialog" aria-modal="true" aria-labelledby="autoTitle">
       <div class="box">
         <button id="autoX" aria-label="Close">✕</button>
@@ -874,11 +898,13 @@
           <tr class="keys"><td><kbd>Space</kbd> or click</td><td>Action</td></tr>
           <tr class="keys"><td><kbd>R</kbd></td><td>Eject</td></tr>
           <tr class="keys"><td><kbd>M</kbd></td><td>Map</td></tr>
+          <tr class="keys"><td><kbd>P</kbd></td><td>Read the last text again</td></tr>
           <tr class="keys"><td><kbd>Esc</kbd></td><td>Close a window</td></tr>
           <tr class="taps"><td>Joystick</td><td>Steer</td></tr>
           <tr class="taps"><td>⤴️</td><td>Action</td></tr>
           <tr class="taps"><td>⏏️</td><td>Eject</td></tr>
           <tr class="taps"><td>🗺️</td><td>Map</td></tr>
+          <tr class="taps"><td>📜</td><td>Read the last text again</td></tr>
           <tr><td>⛶</td><td>Full screen</td></tr>
         </table>
       </div>
@@ -892,7 +918,7 @@
         <p>Duis aute irure dolor in reprehenderit in voluptate velit esse cillum dolore eu fugiat nulla pariatur. Excepteur sint occaecat cupidatat non proident, sunt in culpa qui officia deserunt mollit anim id est laborum.</p>
       </div>
     </div>
-    <div id="hero"><div id="gear"></div><span id="face">🤩</span><div id="pointer"></div><div id="bubble"></div><div id="field"></div></div>
+    <div id="hero" aria-hidden="true"><div id="gear"></div><span id="face">🤩</span><div id="pointer"></div><div id="bubble"></div><div id="field"></div></div>
   </div>
 </div>
 <div id="touch">
@@ -902,7 +928,7 @@
 </div>
 <div id="poemModal" role="dialog" aria-modal="true" aria-label="Text" title="Tap to close">
   <div id="poemFrame"><svg id="poemSvg" aria-hidden="true"></svg>
-    <div id="poemPanel"><button id="poemX" aria-label="Close">✕</button><div id="poemText"></div></div>
+    <div id="poemPanel"><button id="poemX" aria-label="Close">✕</button><div id="poemText" aria-hidden="true"></div><p id="poemSr" class="sr"></p></div>
   </div>
 </div>
 <script>
@@ -941,6 +967,32 @@
   //
   // Errors in a frame are caught and logged to the console, so that one can't
   // freeze the game.
+  //
+  // Accessibility (measured against WCAG 2.1 AA, the standard used for the ADA):
+  //   - Text alternatives: the panel carries a description of the game and its
+  //     controls (#gameDesc, for screen readers only); the map is an image with a
+  //     label; what's only decoration (the sky, stars, ground, flashes, the hero's
+  //     drawing) is hidden from screen readers.
+  //   - The poems: their letters drift apart, one element each, so screen readers
+  //     get the whole text instead, plainly (#verseSr, read out as it appears;
+  //     #poemSr in the touchscreen window). The "/" pauses aren't read.
+  //   - The place the hero is in is read out as it changes (#placeSr).
+  //   - Every button has a name; the windows are labelled dialogs that Escape
+  //     closes; keyboard focus goes into a window as it opens (its close button)
+  //     and back to what opened it as it closes (focusInto, focusOut); the whole
+  //     game can be played from the keyboard (see Controls), and the browser's
+  //     own focus outlines are kept.
+  //   - The texts fade after 10 seconds, but the last one can be read again for
+  //     as long as it takes (📜, or P: readAgain).
+  //   - With the system set to reduce motion (calm()), the panel doesn't shake,
+  //     the flashes on crossing into a region are fainter (they're one at a
+  //     time, never three a second), and the texts' letters, the fall into a
+  //     hole and the wormhole's swirl don't move or spin.
+  //   - The language is declared (English), and nothing loads from elsewhere.
+  //   The limit, in the nature of the piece: it's a real-time game of movement,
+  //   so a screen-reader user can hear the poems, the music and the places, but
+  //   not see where things are to steer among them (the autopilot's Full Tour
+  //   visits every poem by itself).
   const panel = document.getElementById('panel');
   const hero = document.getElementById('hero');
   const groundEl = document.getElementById('ground');
@@ -948,6 +1000,7 @@
   const hudEl = document.getElementById('hud');
   let hudWant = '', hudSince = 0;
   const timerEl = document.getElementById('timer');
+  const placeSr = document.getElementById('placeSr');     // (the place, read out as it changes)
   let wasChute = false;
 
   // ---- About (pauses the game) ----
@@ -964,13 +1017,30 @@
       e.preventDefault(); e.stopImmediatePropagation();      // (no key reaches the game before it starts)
     }, true);
   }
+  // Keyboard focus: into a window as it opens (onto its close button), and back,
+  // as it closes, to what opened it if that had the keyboard's focus (after a
+  // click or tap, nothing keeps the focus, so Space stays the game's)
+  const focusBack = new Map();
+  function focusInto(win, btn) {
+    const was = document.activeElement;
+    let keyed = false;
+    try { keyed = !!was && was !== document.body && was.matches(':focus-visible'); } catch (err) {}
+    if (!focusBack.has(win)) focusBack.set(win, keyed ? was : null);
+    btn.focus({ preventScroll: true });
+  }
+  function focusOut(win) {
+    const was = focusBack.get(win);
+    focusBack.delete(win);
+    if (was && was.isConnected && getComputedStyle(was).display !== 'none') was.focus({ preventScroll: true });
+    else if (document.activeElement) document.activeElement.blur();
+  }
   let aboutOpen = false;
   const aboutEl = document.getElementById('about');
   const helpBtn = document.getElementById('helpBtn');
   function setAbout(on) {
     aboutOpen = on;
     aboutEl.classList.toggle('on', on);
-    if (document.activeElement) document.activeElement.blur();
+    if (on) focusInto(aboutEl, document.getElementById('aboutX')); else focusOut(aboutEl);
   }
   helpBtn.addEventListener('click', () => setAbout(true));
   aboutEl.addEventListener('click', e => {
@@ -983,7 +1053,7 @@
   function setControls(on) {
     controlsOpen = on;
     controlsEl.classList.toggle('on', on);
-    if (document.activeElement) document.activeElement.blur();
+    if (on) focusInto(controlsEl, document.getElementById('controlsX')); else focusOut(controlsEl);
   }
   document.getElementById('ctrlBtn').addEventListener('click', () => setControls(true));
   controlsEl.addEventListener('click', e => {
@@ -1682,7 +1752,7 @@
   // Left mouse button (or a tap on the panel) = action
   const pointerActions = new Set();
   window.addEventListener('pointerdown', e => {
-    if (e.target.closest && e.target.closest('#touch, #fullBtn, #volBar, #helpBtn, #about, #ctrlBtn, #controls, #mapBtn, #autoBtn, #autoPick, #zoomBar, #viewBar, #mapTog')) return;
+    if (e.target.closest && e.target.closest('#touch, #fullBtn, #volBar, #helpBtn, #about, #ctrlBtn, #controls, #mapBtn, #autoBtn, #againBtn, #autoPick, #zoomBar, #viewBar, #mapTog')) return;
     if (e.pointerType === 'mouse' && e.button !== 0) return;
     pointerActions.add(e.pointerId);
     mouseAction = true;
@@ -3958,9 +4028,12 @@
   let flashA = 0, shake = 0;
   const tint = [255, 255, 255, 0];                         // the stars' tint now (r, g, b, strength)
   // (no name in the middle of the screen: the place shows at the top right)
+  // the system's "reduce motion" setting (it can change while the game is open)
+  const motionPref = window.matchMedia ? matchMedia('(prefers-reduced-motion: reduce)') : null;
+  const calm = () => !!(motionPref && motionPref.matches);
   function announce(title, sub, rgb, jolt) {
     flashEl.style.background = `rgb(${rgb})`;
-    flashA = 0.45;
+    flashA = calm() ? 0.15 : 0.45;                         // (fainter, with less motion)
     shake = Math.max(shake, jolt);
   }
   bannerEl.addEventListener('animationend', () => bannerEl.classList.remove('on'));
@@ -3994,6 +4067,7 @@
 "interstellar": "vast vacuum\nbeyond our bubble\ndraws in dreams\nendings / beginnings"
 };
   const verseEl = document.getElementById('verse');
+  const verseSr = document.getElementById('verseSr');   // (the text for screen readers)
   const poemQueue = [];
   const POEM_FONT = 'ui-monospace, Menlo, Consolas, "Courier New", monospace';
   let verseBusy = false, verseTimers = [], verseHurry = false, verseFull = 0;
@@ -4097,10 +4171,29 @@
   }
   function openPoem(key) {
     const text = markovPoem(key);
+    lastPoem = text;
+    againBtn.style.display = '';                           // (once there's one to read again)
     if (document.body.classList.contains('touch')) openModal(text); else openVerse(text);
   }
+  // Read the last text again (📜, or P), as long as it takes: the texts fade
+  // after 10 seconds, so this is the way to keep one (the same words, even in
+  // the parts where they're made new each time)
+  let lastPoem = '';
+  const againBtn = document.getElementById('againBtn');
+  function readAgain() {
+    if (!lastPoem || poemOpen || aboutOpen || controlsOpen || autoOpen || starting) return;
+    if (document.body.classList.contains('touch')) { openModal(lastPoem); return; }
+    verseHurry = false;
+    verseEl.classList.remove('hurry');
+    openVerse(lastPoem);                                   // (in place of any showing)
+  }
+  againBtn.addEventListener('click', () => { readAgain(); againBtn.blur(); });
+  window.addEventListener('keydown', e => {
+    if (e.key.toLowerCase() === 'p' && !e.repeat && !e.metaKey && !e.ctrlKey && !e.altKey) readAgain();
+  });
   function openVerse(text) {
     const lines = text.split('\n');
+    verseSr.textContent = lines.map(unslash).join('\n');   // (read out whole: the drifting letters, one element each, are hidden)
     verseEl.innerHTML = '';
     verseEl.classList.remove('hurry');
     // as large as fits in the corner, with every line whole
@@ -4165,6 +4258,7 @@
   const poemModal = document.getElementById('poemModal'), poemFrame = document.getElementById('poemFrame');
   const poemSvg = document.getElementById('poemSvg'), poemPanel = document.getElementById('poemPanel');
   const poemText = document.getElementById('poemText');
+  const poemSr = document.getElementById('poemSr');   // (the text for screen readers)
   let poemOpen = false, poemTimer = [], poemLines = [];
   // as large as it goes with every line whole on its own line
   function fitPoem() {
@@ -4181,6 +4275,7 @@
   window.addEventListener('resize', fitPoem);
   function openModal(text) {
     poemLines = text.split('\n');
+    poemSr.textContent = poemLines.map(unslash).join('\n');   // (read out whole, as in openVerse)
     poemText.innerHTML = '';
     const pieces = [];
     for (const l of poemLines) {
@@ -4206,6 +4301,7 @@
     poemOpen = true;
     letGo();
     poemModal.classList.add('on');
+    focusInto(poemModal, document.getElementById('poemX'));
     void poemModal.offsetWidth;
     poemModal.classList.add('shown');                       // fades in
     poemClosing = false;
@@ -4227,6 +4323,7 @@
       poemClosing = false;
       poemOpen = false;
       poemModal.classList.remove('on');
+      focusOut(poemModal);
       letGo();
       last = performance.now();                            // (no jump in time)
     }, 800);
@@ -4306,7 +4403,7 @@
     const flip = part % 5 === 3 ? 'rotate(180deg) ' : '';
     verseEl.classList.toggle('flip', !!flip);
     hudEl.classList.toggle('flip', !!flip);                // (still at the top right)
-    panel.style.transform = (flip + (shake ? `translate(${((Math.random() * 2 - 1) * shake).toFixed(1)}px, ${((Math.random() * 2 - 1) * shake).toFixed(1)}px)` : '')) || '';
+    panel.style.transform = (flip + (shake && !calm() ? `translate(${((Math.random() * 2 - 1) * shake).toFixed(1)}px, ${((Math.random() * 2 - 1) * shake).toFixed(1)}px)` : '')) || '';
     // the stars ease into the region's tint
     const want = leftEarth && REGION_TINT[region] ? REGION_TINT[region].split(',').map(Number).concat(0.45) : [255, 255, 255, 0];
     const k = Math.min(1, 1.5 * dt);
@@ -5078,7 +5175,7 @@
     autoPick.classList.toggle('on', on);
     const v = autoValue(auto);
     for (const b of autoPick.querySelectorAll('.picks button')) b.classList.toggle('cur', b.dataset.v === v);
-    if (document.activeElement) document.activeElement.blur();
+    if (on) focusInto(autoPick, document.getElementById('autoX')); else focusOut(autoPick);
   }
   autoBtn.addEventListener('click', () => setAutoPick(true));
   autoPick.addEventListener('click', e => {
@@ -6540,6 +6637,7 @@
     if (here !== hudWant) { hudWant = here; hudSince = performance.now(); }
     else if (here && here !== hudEl.textContent && performance.now() - hudSince > 250) {
       hudEl.textContent = here;
+      placeSr.textContent = here;                          // (and read out, for screen readers)
       hudEl.style.display = 'block';
       hudEl.style.fontSize = '';
       if (hudEl.scrollWidth > hudEl.clientWidth + 1)       // too long for one line: smaller type, still whole
