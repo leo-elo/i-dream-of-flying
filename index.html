@@ -1075,8 +1075,9 @@
   // emoji the hero runs into is added on to it, read the way Emojitune reads an emoji
   // (each patch of one color a note: its left edge the start, its width the length,
   // its color the pitch); none twice, and only the last 4 met are kept (one met
-  // again becomes the latest), until the next part, which starts another piece
-  // from its own emoji.
+  // again becomes the latest). A new one waits for the sequence playing to end,
+  // then plays, and the new set loops from its start. The next part starts
+  // another piece from its own emoji.
   const tune = (() => {
     const emojitune = (function emojitune(S) {
     const NOTE = { C: 0, D: 2, E: 4, F: 5, G: 7, A: 9, B: 11 };
@@ -1591,6 +1592,22 @@
       if (old) old.stop();
     }
     const soon = () => { if (!again) again = setTimeout(restart, 60); };   // (several at once: one restart)
+    // a new emoji met while playing: the sequence plays to its end, then the new set
+    // (the track's own emoji + the last 4 met) plays from where the new emoji begins,
+    // and loops from its start after that
+    let pend = null, pendT = 0, pendB = 0;
+    const newly = new Set();
+    const seqLen = o => { const S = score(o); return (S.melody && S.melody.len) || (S.bass && S.bass.len) || Math.max(1, T.bars || 1) * 4; };   // in beats
+    function turn() {
+      pendT = 0;
+      if (!pend || !ctx) return;
+      const old = playing, gs = graphemes(pend), k = gs.findIndex(g => newly.has(g)), ns = k > 0 ? phrase(gs).notes.filter(n => n.k >= k) : [];
+      const s0 = ns.length ? Math.min(...ns.map(n => n.t)) / 4 : 0;   // where the new emoji begins (beats)
+      const late = old ? Math.max(0, old.from + (ctx.currentTime + 0.06 - old.t0) / old.spb - pendB) : 0;   // (if the timer fired late)
+      obj = pend; pend = null; newly.clear();
+      try { playing = emojitune(score(obj)).play(ctx, out, s0 + late); } catch (err) { console.error(err); playing = old; return; }
+      if (old) old.stop();
+    }
     try { if (navigator.audioSession) navigator.audioSession.type = 'playback'; } catch (err) {}   // play as media (headphones, silent switch)
     function open() {
       const A = window.AudioContext || window.webkitAudioContext;
@@ -1628,12 +1645,17 @@
         }
         if (heard.length > HEARD) heard.splice(0, heard.length - HEARD);
         const next = BASE + heard.join('');
-        if (next === obj) return;
-        obj = next;
-        soon();
+        if (next === (pend || obj)) return;
+        for (const g of graphemes(text || '')) if (heard.includes(g)) newly.add(g);
+        if (!ctx || !playing || fresh) { obj = next; soon(); return; }   // not playing yet: nothing to finish
+        pend = next;
+        if (pendT) return;                                // already waiting: the newest set is taken then
+        const p = playing, b = p.from + (ctx.currentTime - p.t0) / p.spb, L = seqLen(obj);
+        pendB = (Math.floor(b / L + 1e-9) + 1) * L;       // the end of the sequence it's in
+        pendT = setTimeout(turn, Math.max(0, ((pendB - b) * p.spb - 0.06) * 1000));
       },
       // a new part: another soundtrack, from its own emoji
-      reset() { pickTrack(); obj = BASE; heard = []; fresh = true; soon(); },
+      reset() { clearTimeout(pendT); pendT = 0; pend = null; newly.clear(); pickTrack(); obj = BASE; heard = []; fresh = true; soon(); },
       start,
       volume(v) { level = v; if (out) out.gain.setTargetAtTime(v, ctx.currentTime, 0.02); },
       score: () => score(obj)
