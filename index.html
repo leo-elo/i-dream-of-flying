@@ -6691,9 +6691,12 @@
       const gx = mount && mount.globe ? mount.ox - mount.fx : 0, gy = mount && mount.globe ? mount.oy - mount.fy : 0;
       fieldEl.style.display = 'block';
       drawShield(now, gx, gy, ms * EARTH_BALL, 0, 0, null, true, true);
-    } else if (wasGlobeBubble) fieldEl.style.display = shields ? 'block' : 'none';
+    }
+    // landing or landed: no force field (its shields kept, and back on taking off)
+    const landed = (mode === 'landing' || mode === 'planet') && mount && !mount.globe;
+    if (!globeBubble) fieldEl.style.display = shields && !landed ? 'block' : 'none';
     wasGlobeBubble = globeBubble;
-    if (shields && !globeBubble) {
+    if (shields && !globeBubble && !landed) {
       // round the ship and its rider (or the hero alone)
       const bw = hero.offsetWidth / 2, bh = hero.offsetHeight / 2, fr = HERO * K * heroScale * 0.5;
       let cx = 0, cy = 0, R = HERO * K * 0.75;
