@@ -246,12 +246,6 @@
     background: #fff; border: 3px solid #000; border-radius: 12px; cursor: pointer; touch-action: manipulation;
   }
   #autoBtn.on { background: #ffd400; }
-  /* read the last text again: like the autopilot's button */
-  #againBtn {
-    width: 42px; height: 42px; padding: 0; font-size: 22px; line-height: 1; color: #000;
-    font-family: "Apple Color Emoji", "Segoe UI Emoji", "Noto Color Emoji", sans-serif;
-    background: #fff; border: 3px solid #000; border-radius: 12px; cursor: pointer; touch-action: manipulation;
-  }
   #autoPick { position: absolute; inset: 0; z-index: 30; display: none; align-items: center; justify-content: center; background: rgba(0, 0, 0, 0.6); }
   #autoPick.on { display: flex; }
   #autoPick .box {
@@ -827,9 +821,9 @@
   <svg id="cloudframe" aria-hidden="true"></svg>
   <div id="panel" role="region" aria-label="I Dream of Flying" aria-describedby="gameDesc">
     <div id="gameDesc" class="sr">
-      <p>I Dream of Flying, by Leonardo Flores: an emoji flight game with poems. The hero, a star-struck face, starts on the ground and takes to the air by various means (flapping like an animal, a parachute, a balloon, a plane, a helicopter, a rocket, a UFO), then flies through space to the Moon, the planets, comets and the Voyager probes, past the Oort cloud, and into a black hole or a wormhole that leads back through the Earth's core. A poem appears in each new place; screen readers read it out as it appears, and the Read again button (or P) brings the last one back. The place the hero is in is read out as it changes.</p>
+      <p>I Dream of Flying, by Leonardo Flores: an emoji flight game with poems. The hero, a star-struck face, starts on the ground and takes to the air by various means (flapping like an animal, a parachute, a balloon, a plane, a helicopter, a rocket, a UFO), then flies through space to the Moon, the planets, comets and the Voyager probes, past the Oort cloud, and into a black hole or a wormhole that leads back through the Earth's core. A poem appears in each new place; screen readers read it out as it appears. The place the hero is in is read out as it changes.</p>
       <p>The game has five parts, each stranger than the last. Music, made in Leo's Emojitune from the emoji the hero meets, plays throughout; the volume button sets it.</p>
-      <p>Keyboard: W, A, S and D steer up, left, down and right; Q, E, Z and C steer diagonally; Space acts (flap, thrust or jump, depending on how the hero is flying); R ejects; M opens the map; P reads the last text again; Escape closes a window. The Autopilot button flies the hero to a chosen place, or tours every place with a poem by itself. On touchscreens, a joystick steers and two buttons act and eject.</p>
+      <p>Keyboard: W, A, S and D steer up, left, down and right; Q, E, Z and C steer diagonally; Space acts (flap, thrust or jump, depending on how the hero is flying); R ejects; M opens the map; Escape closes a window. The Autopilot button flies the hero to a chosen place, or tours every place with a poem by itself. On touchscreens, a joystick steers and two buttons act and eject.</p>
     </div>
     <div id="space" aria-hidden="true"></div>
     <canvas id="sky" aria-hidden="true"></canvas>
@@ -854,7 +848,6 @@
       <button id="ctrlBtn" aria-label="Controls" title="Controls">🕹️</button>
       <button id="mapBtn" aria-label="Map of the solar system" title="Map (M)">🗺️</button>
       <button id="autoBtn" aria-label="Autopilot" title="Autopilot">🤖</button>
-      <button id="againBtn" aria-label="Read the last text again" title="Read the last text again (P)" style="display: none">📜</button>
       <div id="mapTog">
       <div id="zoomBar"><button id="zoomBtn" aria-label="Zoom" title="Zoom">🔍</button>
         <div id="zoomPop"><output id="zoomOut">1×</output><input id="zoomSlider" type="range" min="0" max="100" step="1" value="0" aria-label="Map zoom"></div></div>
@@ -898,13 +891,11 @@
           <tr class="keys"><td><kbd>Space</kbd> or click</td><td>Action</td></tr>
           <tr class="keys"><td><kbd>R</kbd></td><td>Eject</td></tr>
           <tr class="keys"><td><kbd>M</kbd></td><td>Map</td></tr>
-          <tr class="keys"><td><kbd>P</kbd></td><td>Read the last text again</td></tr>
           <tr class="keys"><td><kbd>Esc</kbd></td><td>Close a window</td></tr>
           <tr class="taps"><td>Joystick</td><td>Steer</td></tr>
           <tr class="taps"><td>⤴️</td><td>Action</td></tr>
           <tr class="taps"><td>⏏️</td><td>Eject</td></tr>
           <tr class="taps"><td>🗺️</td><td>Map</td></tr>
-          <tr class="taps"><td>📜</td><td>Read the last text again</td></tr>
           <tr><td>⛶</td><td>Full screen</td></tr>
         </table>
       </div>
@@ -982,17 +973,16 @@
   //     and back to what opened it as it closes (focusInto, focusOut); the whole
   //     game can be played from the keyboard (see Controls), and the browser's
   //     own focus outlines are kept.
-  //   - The texts fade after 10 seconds, but the last one can be read again for
-  //     as long as it takes (📜, or P: readAgain).
   //   - With the system set to reduce motion (calm()), the panel doesn't shake,
   //     the flashes on crossing into a region are fainter (they're one at a
   //     time, never three a second), and the texts' letters, the fall into a
   //     hole and the wormhole's swirl don't move or spin.
   //   - The language is declared (English), and nothing loads from elsewhere.
-  //   The limit, in the nature of the piece: it's a real-time game of movement,
+  //   The limits, in the nature of the piece: it's a real-time game of movement,
   //   so a screen-reader user can hear the poems, the music and the places, but
   //   not see where things are to steer among them (the autopilot's Full Tour
-  //   visits every poem by itself).
+  //   visits every poem by itself); and the texts fade after 10 seconds, with no
+  //   way to bring one back (screen readers keep the last one to read again).
   const panel = document.getElementById('panel');
   const hero = document.getElementById('hero');
   const groundEl = document.getElementById('ground');
@@ -1752,7 +1742,7 @@
   // Left mouse button (or a tap on the panel) = action
   const pointerActions = new Set();
   window.addEventListener('pointerdown', e => {
-    if (e.target.closest && e.target.closest('#touch, #fullBtn, #volBar, #helpBtn, #about, #ctrlBtn, #controls, #mapBtn, #autoBtn, #againBtn, #autoPick, #zoomBar, #viewBar, #mapTog')) return;
+    if (e.target.closest && e.target.closest('#touch, #fullBtn, #volBar, #helpBtn, #about, #ctrlBtn, #controls, #mapBtn, #autoBtn, #autoPick, #zoomBar, #viewBar, #mapTog')) return;
     if (e.pointerType === 'mouse' && e.button !== 0) return;
     pointerActions.add(e.pointerId);
     mouseAction = true;
@@ -4171,26 +4161,8 @@
   }
   function openPoem(key) {
     const text = markovPoem(key);
-    lastPoem = text;
-    againBtn.style.display = '';                           // (once there's one to read again)
     if (document.body.classList.contains('touch')) openModal(text); else openVerse(text);
   }
-  // Read the last text again (📜, or P), as long as it takes: the texts fade
-  // after 10 seconds, so this is the way to keep one (the same words, even in
-  // the parts where they're made new each time)
-  let lastPoem = '';
-  const againBtn = document.getElementById('againBtn');
-  function readAgain() {
-    if (!lastPoem || poemOpen || aboutOpen || controlsOpen || autoOpen || starting) return;
-    if (document.body.classList.contains('touch')) { openModal(lastPoem); return; }
-    verseHurry = false;
-    verseEl.classList.remove('hurry');
-    openVerse(lastPoem);                                   // (in place of any showing)
-  }
-  againBtn.addEventListener('click', () => { readAgain(); againBtn.blur(); });
-  window.addEventListener('keydown', e => {
-    if (e.key.toLowerCase() === 'p' && !e.repeat && !e.metaKey && !e.ctrlKey && !e.altKey) readAgain();
-  });
   function openVerse(text) {
     const lines = text.split('\n');
     verseSr.textContent = lines.map(unslash).join('\n');   // (read out whole: the drifting letters, one element each, are hidden)
