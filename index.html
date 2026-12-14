@@ -5392,7 +5392,7 @@
     }
     // riding a planet (parts III and IV): off again after a while
     if (mode === 'ride' && mount && mount.planetRide) {
-      if (now - (mount.since || now) > (auto.list ? 3500 : 1000)) dismount(now);
+      if (now - (mount.since || now) > (auto.list ? 3500 : 1000)) eject(now);   // (as R does: off, and floating clear of it)
       return IDLE;
     }
     // on (or riding) an asteroid or comet: steer it through the field; out of
@@ -5862,7 +5862,7 @@
     // Time dilation: past a high speed the hero's time slows, so the rest of
     // the solar system's runs faster (up to about 4 times, at the top speed)
     // (landing or landed with nothing to land on: float free, rather than stall on the error)
-    if (!mount && (mode === 'planet' || mode === 'landing')) { console.warn('no mount in mode ' + mode); startFloat(); }
+    if (!mount && (mode === 'planet' || mode === 'landing' || mode === 'ride')) { console.warn('no mount in mode ' + mode); startFloat(); }
     dilation = timeDilation(dt);
     solT += dt * dilation;
     if (earth) { moveSystem(dt * dilation); if (!leftEarth) anchorEarth(); }
