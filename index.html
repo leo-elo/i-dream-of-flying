@@ -1460,6 +1460,64 @@
     // the phrase: each emoji in turn, read as drawn (a graphic score), or one note per color in the piece's order; in sixteenths
     const QUANT = [1, 2, 3, 4, 6, 8, 12, 16];
     const quant = x => QUANT.reduce((a, b) => Math.abs(Math.log(b / x)) < Math.abs(Math.log(a / x)) ? b : a);
+    // a letter or symbol as a shape (Emojitune's glyphOf): its runs of ink across, in 9 bands from top to bottom,
+    // its holes, symmetry and how much ink it uses
+    const glyphCache = {};
+    const GLYPH_FONT = 'ui-monospace, Menlo, Consolas, "Courier New", monospace';
+    const GCV = document.createElement('canvas'); GCV.width = 128; GCV.height = 96;
+    const gctx = GCV.getContext('2d', { willReadFrequently: true });
+    const isText = g => g.endsWith('\uFE0E');   // (a character marked as text: read by its strokes, not its colors)
+    function glyphOf(ch) {
+      if (glyphCache[ch]) return glyphCache[ch];
+      const c = gctx;
+      c.clearRect(0, 0, 128, 96);
+      c.font = '64px ' + GLYPH_FONT; c.textAlign = 'left'; c.textBaseline = 'alphabetic'; c.fillStyle = '#000';
+      c.fillText(ch, 16, 66);
+      const adv = Math.max(8, c.measureText(ch).width);
+      const d = c.getImageData(0, 0, 128, 96).data, C = 4, GW = 32, GH = 24, ink = new Uint8Array(GW * GH);
+      let inkN = 0, bx0 = GW, bx1 = -1;
+      for (let y = 0; y < GH; y++) for (let x = 0; x < GW; x++) {
+        let a = 0;
+        for (let dy = 0; dy < C; dy++) for (let dx = 0; dx < C; dx++) a += d[((y * C + dy) * 128 + x * C + dx) * 4 + 3];
+        if (a / (C * C) > 90) { ink[y * GW + x] = 1; inkN++; if (x < bx0) bx0 = x; if (x > bx1) bx1 = x; }
+      }
+      // enclosed holes: regions of background (4 neighbours) not reaching the edge
+      let holes = 0;
+      if (inkN) {
+        const seen = new Uint8Array(GW * GH);
+        for (let i = 0; i < GW * GH; i++) {
+          if (ink[i] || seen[i]) continue;
+          const stack = [i]; seen[i] = 1;
+          let n = 0, edge = false;
+          while (stack.length) {
+            const j = stack.pop(), x = j % GW, y = (j - x) / GW;
+            n++;
+            if (x === 0 || y === 0 || x === GW - 1 || y === GH - 1) edge = true;
+            for (const [ox, oy] of [[-1, 0], [1, 0], [0, -1], [0, 1]]) {
+              const nx = x + ox, ny = y + oy;
+              if (nx < 0 || ny < 0 || nx >= GW || ny >= GH) continue;
+              const q = ny * GW + nx;
+              if (!seen[q] && !ink[q]) { seen[q] = 1; stack.push(q); }
+            }
+          }
+          if (!edge && n >= 2) holes++;
+        }
+      }
+      let mirror = 0;
+      for (let y = 0; y < GH; y++) for (let x = bx0; x <= bx1; x++) if (ink[y * GW + x] && ink[y * GW + bx0 + bx1 - x]) mirror++;
+      // the letter as a score: rows 3–20 of the grid in 9 bands of 2; in each band, the runs of ink across: [band (0 the top), first column, last column]
+      const runs = [];
+      for (let band = 0; band < 9 && inkN; band++) {
+        let a = -1;
+        for (let x = bx0; x <= bx1 + 1; x++) {
+          let on = false;
+          if (x <= bx1) for (let y = 0; y < GH; y++) if (ink[y * GW + x] && clamp(Math.floor((y - 3) / 2), 0, 8) === band) { on = true; break; }
+          if (on && a < 0) a = x;
+          if (!on && a >= 0) { runs.push([band, a - bx0, x - 1 - bx0]); a = -1; }
+        }
+      }
+      return glyphCache[ch] = { ink: +(inkN * C * C / (adv * 67)).toFixed(3), holes, sym: +(inkN ? mirror / inkN : 1).toFixed(3), cols: inkN ? bx1 - bx0 + 1 : 0, runs };
+    }
     function phrase(gs) {
       const sc = T.scale, oct = T.oct, notes = [], n = gs.length, span = Math.max(4, Math.max(1, Math.round(16 * T.len)));
       let root = 0, x0 = 0.37;
@@ -1475,8 +1533,33 @@
       };
       const loud = (c, w, maxw) => +(0.3 + 0.35 * hsl(c).s + 0.35 * Math.sqrt(w / maxw)).toFixed(2);
       const panAt = i => n > 1 ? -0.8 + 1.6 * i / (n - 1) : 0;
+      // a letter's or symbol's phrase (Emojitune's): across the letter is time and its height is pitch, in bands a third
+      // apart, so a horizontal stroke is a held note, a vertical stroke a chord and a diagonal a run; empty parts are
+      // silences. Inky letters are louder; holes add a low pedal; lopsided letters start off the scale
+      const GB = 9, scale = sc || [0, 2, 4, 5, 7, 9, 11], L = scale.length;
+      const mOf = dg => 48 + 12 * oct + 12 * Math.floor(dg / L) + scale[((dg % L) + L) % L];
+      const glyphPhrase = (g, t0, gspan, k) => {
+        const f = glyphOf(g);
+        if (!f.runs.length) return t0 + gspan;
+        const slot = c => Math.round(c / f.cols * gspan), v0 = clamp(0.35 + f.ink * 2.2, 0.35, 1), made = new Map(), p = +panAt(k).toFixed(2);
+        for (const [band, a, b] of f.runs) {
+          const s0 = slot(a), d16 = Math.max(1, slot(b + 1) - s0), m = mOf((GB - 1 - band) * 2), key = s0 + ':' + m;
+          if (!made.has(key) || made.get(key).d16 < d16) made.set(key, { t: t0 + s0, d16, m, c: '#000000', p, s: g, k });
+        }
+        const mine = [...made.values()].sort((a, b) => a.t - b.t || a.m - b.m), count = {};
+        for (const x of mine) count[x.t] = (count[x.t] || 0) + 1;
+        for (const x of mine) x.v = +(v0 / Math.sqrt(count[x.t])).toFixed(2);   // chords share the loudness
+        if (f.sym < 0.6) mine[0].m += 1;
+        if (f.holes) {
+          const low = Math.min(...mine.map(x => x.m)) - 12;
+          for (const m of f.holes > 1 ? [low, low + 7] : [low]) mine.push({ t: t0, d16: gspan, m, v: +(v0 * 0.4).toFixed(2), c: '#000000', p, s: g, k });
+        }
+        notes.push(...mine);
+        return t0 + gspan;
+      };
       let t = 0;
       gs.forEach((e, k) => {
+        if (isText(e)) { t = glyphPhrase(e, t, Math.max(2, Math.max(1, Math.round(8 * T.len))), k); return; }
         const base = panAt(k), pan = x => +clamp(base + (x - 0.5) * 0.6, -1, 1).toFixed(2);
         if (T.order && T.order !== 'map') {   // one note per color, in turn, as long and as loud as its share of the emoji
           const cols = colorsOf(e).slice(0, T.notes), sum = cols.reduce((a, c) => a + c.w, 0) || 1, maxw = Math.max(...cols.map(c => c.w), 0.0001);
@@ -1646,7 +1729,7 @@
       hear(text) {
         const base = new Set(graphemes(BASE));
         for (const g of graphemes(text || '')) {
-          if (!isEmoji(g) || base.has(g)) continue;
+          if (!(isEmoji(g) || isText(g)) || base.has(g)) continue;   // (an emoji, or a symbol marked as text)
           const i = heard.indexOf(g);
           if (i >= 0) heard.splice(i, 1);                 // met again: it becomes the latest
           heard.push(g);
@@ -2621,8 +2704,15 @@
     let orbit = false;
     if (mode === 'ride' && mount) {
       orbit = onSatellite();
+      const planet = mount.planetRide && mount.src;
       dismount(now);
       rideBurst = null;
+      if (planet) {
+        // off a ridden planet: pushed straight out, fast enough to get clear of
+        // its pull (or it falls straight back on and is ridden again)
+        const dx = camX - planet.wx, dy = heroY - planet.wyc, d = Math.hypot(dx, dy) || 1, v = escapeSpeed(350);
+        vx += dx / d * v; vy += dy / d * v;
+      }
     } else if (['rocket', 'ufo', 'plane', 'heli'].includes(mode) && heroForm) {
       const { w, h } = panelSize();
       const c = makeCloud('flier', heroForm);
@@ -2667,8 +2757,9 @@
       if (!ship && !rideUfo) {
         // came with nothing: off it floating, pushed out from where it stood
         startFloat();
-        vx += Math.cos(land) * 350;
-        vy += Math.sin(land) * 350;
+        const v = escapeSpeed(350);                          // (fast enough to get clear of every pull there)
+        vx += Math.cos(land) * v;
+        vy += Math.sin(land) * v;
         rocketH = land * 180 / Math.PI;
         return;
       }
@@ -3248,6 +3339,10 @@
     { name: 'Voyager 1', probe: true, e: '🛰️', size: 0.16, au: 172.57, lon: 256.8, v: 0.00975 },
     { name: 'Voyager 2', probe: true, e: '🛰️', size: 0.16, au: 144.67, lon: 290.7, v: 0.00869 }
   ];
+  // in the music only: each one's astrological symbol (as text, not as emoji)
+  // (each marked as text with U+FE0E, so the music reads it as a letter, by its strokes)
+  const ASTRO = { Sun: '☉\uFE0E', Mercury: '☿\uFE0E', Venus: '♀\uFE0E', Moon: '☽\uFE0E', Mars: '♂\uFE0E', Jupiter: '♃\uFE0E',
+                  Saturn: '♄\uFE0E', Uranus: '♅\uFE0E', Neptune: '♆\uFE0E', Pluto: '♇\uFE0E' };
   // ---- Planet portraits ----
   // The planets are painted pixel by pixel: a lit sphere, each with its own
   // surface (colors and features after spacecraft photos), tilt and rings.
@@ -4009,6 +4104,15 @@
   // body), so that a fast flyby bends just as much as one at that speed. The
   // path is followed in small steps, so that the curve is true at any speed.
   const GRAV_V = 600, GRAV_STEP = 30;
+  // the speed that gets clear of every pull where the hero is, and still has v0 left
+  function escapeSpeed(v0) {
+    let phi = 0;
+    for (const list of [bodies, moons]) for (const b of list) {
+      const mass = (list === moons ? b.mass : MASS[b.name]) || 0;
+      if (mass) phi += GRAV * Math.pow(mass, 0.35) / Math.hypot(b.wx - camX, b.wyc - heroY, GRAV_SOFT);
+    }
+    return Math.sqrt(v0 * v0 + 2 * phi);
+  }
   function gravity(dt, now) {
     // floating beside what it just left, the hero goes along with it (that
     // doesn't feel the pull either), until it puffs itself clear
@@ -4773,7 +4877,7 @@
       const d = Math.hypot(b.wx - earth.wx, b.wyc - earth.wyc), hit = (BR + b.size * 0.38) / K;
       if (d > hit) continue;
       b.gone = b.globeHit = true;
-      tune.hear(b.def.e);                                   // (into the music)
+      tune.hear(ASTRO[b.name] || b.def.e);                  // (into the music)
       if (!b.def.comet && !b.def.probe) poem(b.name);       // the Sun, a planet or the Moon: its text
       if (b.inView) disintegrate(b.el, b.x + b.size * 0.55, b.y + b.size * 0.5, b.size);
       b.el.style.display = 'none';
@@ -6006,6 +6110,15 @@
         mount.vx += (s.wx + mount.rel[0] - camX) * k;
         mount.vy += (s.wyc + mount.rel[1] - heroY) * k;
       }
+      // landing or landed on one: held to it the same way (the view's offset from
+      // it, mount.ox/oy, glides to nothing as it comes into the centre)
+      if (mount.src && mode !== 'ride' && !mount.globe && dt > 0) {
+        const s = mount.src;
+        if (!mount.at) mount.at = [camX + mount.ox / K - s.wx, heroY + mount.oy / K - s.wyc];
+        const k = Math.min(1, 6 * dt) / dt;
+        mount.vx += (s.wx + mount.at[0] - mount.ox / K - camX) * k;
+        mount.vy += (s.wyc + mount.at[1] - mount.oy / K - heroY) * k;
+      }
       vx = mount.vx;
       vy = mount.vy;
       if (mode !== 'ride') {
@@ -6262,7 +6375,7 @@
         }
         if (Math.hypot(dx, dy) < hit) {
           const e = c.el.textContent;
-          tune.hear(c.def && c.def.e ? c.def.e : c.kind === 'home' ? '' : e);   // (into the music)
+          tune.hear(ASTRO[c.name] || (c.def && c.def.e ? c.def.e : c.kind === 'home' ? '' : e));   // (into the music)
           const ride = RIDES.has(e) || (c.fixed && e === '🛰️');       // (Voyager gives rides too)
           // a rocket or UFO, or the hero floating on its own, touching an asteroid or comet lands on it
           const landOn = (piloted() || mode === 'float' || mode === 'drift') &&
